@@ -1,0 +1,222 @@
+# Custom Launcher
+
+Dual-boot (Linux + Windows) sistemler için karanlık temalı, kart tabanlı uygulama başlatıcı.
+Oyunları, geliştirme ortamlarını, yerel sunucuları, scriptleri ve web araçlarını tek yerden yönetir.
+Her öğe için ayrı `linux` / `windows` profili tanımlanır; açılışta aktif işletim sistemi otomatik algılanır.
+
+![Ekran görüntüsü](docs/screenshot.png)
+
+- **Arayüz:** Python 3.10+ ve PySide6 (Qt 6). Wayland, X11 ve Windows'ta yerel çalışır.
+- **Çekirdek:** Yalnızca standart kütüphane. Config, süreç motoru ve CLI, PySide6 olmadan da çalışır.
+- **Tamamen Türkçe:** Arayüz, hata mesajları ve yapılandırma doğrulaması.
+
+---
+
+## 1. Kurulum
+
+### Linux (tek komut)
+```bash
+curl -fsSL https://raw.githubusercontent.com/Sashimiiiiiii/custom-launcher/main/install.sh | bash
+```
+Gereksinimler: `git`, Python 3.10+ ve `python3-venv`. Eksik olanlar varsa betik dağıtımına uygun kurulum komutunu söyler.
+Program `~/.local/share/custom-launcher` içine kurulur. Uygulama menüsüne **Custom Launcher** ve terminale `custom-launcher` komutu eklenir.
+Güncellemek için aynı komutu tekrar çalıştırın. Kaldırmak için:
+```bash
+curl -fsSL https://raw.githubusercontent.com/Sashimiiiiiii/custom-launcher/main/install.sh | bash -s -- --uninstall
+```
+
+### Windows
+[Releases](https://github.com/Sashimiiiiiii/custom-launcher/releases/latest) sayfasından **CustomLauncher.exe** dosyasını indirip çalıştırın. Kurulum gerekmez; Python da gerekmez.
+İmzasız olduğu için SmartScreen ilk açılışta uyarı verebilir: **Ek bilgi → Yine de çalıştır**.
+
+### Kaynak koddan (geliştiriciler)
+```bash
+git clone https://github.com/Sashimiiiiiii/custom-launcher.git && cd custom-launcher
+python3 -m pip install -r requirements.txt
+python3 launcher.py
+```
+
+### Yapılandırma nerede?
+| Sistem | Konum |
+|---|---|
+| Linux | `~/.config/custom-launcher/` (`config/apps.json`, `config/settings.json`, `data/`) |
+| Windows | `%APPDATA%\CustomLauncher\` |
+| Taşınabilir | Program klasöründe `config/apps.json` varsa o klasör kullanılır |
+
+İlk çalıştırmada örnek bir yapılandırma oluşturulur. `custom-launcher --where` konumu yazdırır, `CUSTOM_LAUNCHER_HOME` ortam değişkeni konumu değiştirir.
+İki işletim sisteminin aynı listeyi kullanmasını istiyorsanız yapılandırmayı ortak bir NTFS/exFAT diske koyup `CUSTOM_LAUNCHER_HOME` ile gösterin.
+
+## 2. Çalıştırma
+
+| Komut | Açıklama |
+|---|---|
+| `custom-launcher` | Arayüzü açar (Windows'ta `CustomLauncher.exe`) |
+| `custom-launcher --dry-run` | Arayüz dry-run modunda açılır: Başlat sadece önizleme gösterir |
+| `custom-launcher --check` | Arayüz açmadan config, sürücü ve yol doğrulaması yapar (hata varsa çıkış kodu 1) |
+| `custom-launcher --list` | Öğeleri listeler |
+| `custom-launcher --run steam` | Tek öğeyi terminalden çalıştırır (`--dry-run`, `--yes` ile birlikte kullanılabilir) |
+| `custom-launcher --where` | Yapılandırma dizinini yazdırır |
+
+**Kısayollar:** `Ctrl+F` arama · `Esc` aramayı temizle · `F5` yeniden yükle · `Ctrl+L` log paneli.
+Kartlara sağ tıklayınca şu seçenekler çıkar: Önizle (dry-run), hedef klasörünü aç, favori, log.
+
+### Kart durumları
+| Durum | Anlamı |
+|---|---|
+| 🟢 Hazır | Tüm kontroller geçti. ⚠ işareti varsa uyarıyı görmek için rozetin üzerine gelin. |
+| 🔵 Çalışıyor | Süreç takip ediliyor; buton **Durdur** olur |
+| 🟠 Yol Bulunamadı | Hedef, `check_path` veya `working_dir` yok |
+| 🟠 Sürücü Bağlı Değil | Gereken disk bağlı değil. `device` tanımlıysa **⏏ Sürücüyü Bağla** butonu çıkar. |
+| ⚪ Profil Yok | Bu işletim sistemi için profil tanımlı değil |
+| 🔴 Hata | Yapılandırma hatası veya son çalıştırma hata koduyla bitti. Ayrıntı için **Log** butonuna bakın. |
+
+## 3. Yeni uygulama ekleme
+
+Üst çubuktaki **apps.json** butonu dosyayı düzenleyicide açar. Kartlardaki ⚙ butonu doğrudan o öğenin satırına gider.
+Dosyayı kaydettiğiniz anda launcher yeniden yükler ve doğrular.
+
+```jsonc
+{
+  "id": "minecraft",                 // benzersiz; küçük harf, rakam, - ve _
+  "name": "Minecraft",
+  "description": "Prism Launcher ile",
+  "category": "Oyun",                // Oyun | Araç | Proje | Sunucu | Script | Web
+  "tags": ["java", "survival"],
+  "favorite": false,
+  "os_override": "auto",             // auto | linux | windows → hangi profil kullanılsın
+  "icon": "⛏",                       // isteğe bağlı emoji
+  "profiles": {
+    "linux": {
+      "type": "executable",          // executable | command | script | url
+      "target": "prismlauncher",     // yol, PATH'teki komut, kabuk komutu, betik veya URL
+      "args": ["--launch", "Survival"],
+      "working_dir": "${HOME}/Games",
+      "env": { "MESA_GL_VERSION_OVERRIDE": "4.5" },
+      "pre_commands": ["echo hazırlanıyor"],   // sırayla çalışır, biri hata verirse başlatma iptal
+      "post_commands": ["echo kapandı"],       // süreç bittikten sonra çalışır
+      "require_mount": "WIN_C",                // sürücü takma adı veya bağlama noktası yolu
+      "check_path": "${WIN_C}/Games/Minecraft",// başlatmadan önce var olması gereken yol
+      "interpreter": null,                     // ör. "wine", "python3", "pwsh -File"
+      "timeout": null                          // saniye; aşılırsa süreç sonlandırılır
+    },
+    "windows": {
+      "type": "executable",
+      "target": "${WIN_C}/Program Files/Prism Launcher/prismlauncher.exe"
+    }
+  }
+}
+```
+
+**Türler:**
+- `executable`: Doğrudan çalıştırır, kabuk kullanmaz. `args` ayrı ayrı verilir. Windows'ta `.cmd`/`.bat` otomatik olarak `cmd /c` ile çalıştırılır.
+- `command`: Kabuk komutu (Linux'ta `settings.shell_linux`, varsayılan bash; Windows'ta cmd). Boru, `&&` ve değişkenler kullanılabilir.
+- `script`: Betik dosyası. Göreli yollar launcher klasörüne göre çözülür. Yorumlayıcı uzantıdan seçilir (`.sh`→bash, `.py`→python3/py, `.ps1`→pwsh/powershell, `.bat`→cmd, `.js`→node). Gerekirse `interpreter` ile değiştirin.
+- `url`: Varsayılan tarayıcıda açar (`http`, `https`, `file`, `steam://`…).
+
+**İpuçları:**
+- JSON içinde Windows yollarında `\` yerine `/` kullanın (`C:/Games/x.exe`). Ters bölü kullanacaksanız `\\` yazın. Tek `\` JSON hatası verir ve launcher bunu Türkçe açıklar.
+- `_` ile başlayan alanlar (`"_not": "..."`) yorum kabul edilir ve yok sayılır.
+- Hatalı bir öğe atlanır, diğerleri yüklenir. Hata şeridindeki **Ayrıntılar** butonu satır ve alan bazında ne yanlış olduğunu gösterir.
+- Launcher, `${LAUNCHER_ITEM_ID}` ve `${LAUNCHER_OS}` ortam değişkenlerini her sürece verir.
+
+## 4. Dual-boot disk yollarını yapılandırma
+
+`config/settings.json` → `drives` bölümünde her disk için iki işletim sistemindeki kök yol tanımlanır:
+
+```json
+"drives": {
+  "WIN_C": {
+    "label": "Windows (C:)",
+    "linux": "/run/media/kullanici/XXXXXXXXXXXXXXXX",
+    "windows": "C:\\",
+    "device": "/dev/disk/by-uuid/XXXXXXXXXXXXXXXX"
+  }
+}
+```
+
+`apps.json` içinde `${WIN_C}/Program Files (x86)/Steam/...` yazdığınızda yol Linux'ta bağlama noktasının altına, Windows'ta `C:\Program Files (x86)\Steam\...` olarak çözülür.
+Ayrıca `${HOME}`, `${LAUNCHER}` (program klasörü) ve tüm ortam değişkenleri (`${USERPROFILE}`, `${LOCALAPPDATA}`, `${PROGRAMFILES}`…) kullanılabilir.
+
+**Yeni bir disk eklemek için:**
+1. Linux'ta bağlama noktasını ve UUID'yi bulun:
+   ```bash
+   lsblk -f -o NAME,FSTYPE,LABEL,UUID,MOUNTPOINTS
+   ```
+2. `drives` altına yeni bir takma ad ekleyin. `linux` alanına bağlama noktasını, `windows` alanına sürücü harfini yazın. `device` alanına `/dev/disk/by-uuid/<UUID>` yazın; aygıt adı (`sdb1`) yeniden başlatmada değişebilir, UUID değişmez. `device` doluysa disk bağlı değilken kartta **⏏ Sürücüyü Bağla** butonu çıkar (`udisksctl`).
+3. Windows'ta sürücü harfini Dosya Gezgini'nden kontrol edin.
+4. Kontrol için `custom-launcher --check` çalıştırın. Durum çubuğu (sağ alt) da her diski canlı gösterir.
+
+**Kalıcı bağlama (isteğe bağlı):** udisks diski yalnızca dosya yöneticisinden tıklanınca bağlar. Açılışta otomatik bağlansın istiyorsanız `/etc/fstab`'a şuna benzer bir satır ekleyin ve `linux` yolunu `/mnt/windows` yapın:
+```
+UUID=XXXXXXXXXXXXXXXX  /mnt/windows  ntfs3  uid=1000,gid=1000,nofail,noatime  0 0
+```
+
+**Windows hızlı başlatma uyarısı:** Windows "Hızlı Başlatma" veya hazırda bekletme ile kapatılırsa Linux NTFS diskini salt-okunur bağlar ya da hiç bağlamaz. Launcher bunu sürücü durumunda ve kart uyarısında gösterir. Kalıcı çözüm için Windows'ta yönetici olarak `powercfg /h off` çalıştırın.
+
+## 5. Güvenlik ve dayanıklılık
+
+- **Şema doğrulaması:** Her alan Türkçe mesajlarla doğrulanır. Bilinmeyen alanlar (yazım hataları) da yakalanır.
+- **Yedekleme:** Hatasız yüklenen her `apps.json`, `apps.json.bak` olarak saklanır. Dosya bozulursa yedekten açılır ve config **salt-okunur** olur (bozuk dosyanızın üzerine yazılmaz). Yedek de yoksa `apps.example.json` kullanılır.
+- **Atomik yazma:** Favori değişiklikleri geçici dosya + `os.replace` ile yazılır, yarım kalan dosya oluşmaz.
+- **Tehlikeli komut onayı:** `rm -r`, `sudo`, `mkfs`, `dd of=/dev`, `curl | sh`, `format`, `del /s`, `rd /s`, `Remove-Item -Recurse`, `diskpart`, `bcdedit` ve benzeri kalıplar pre/ana/post komutlarında aranır. Bulunursa çalıştırmadan önce açık onay istenir (`confirm_dangerous`). Bu yanlışlıkları yakalamak için bir uyarı katmanıdır, sandbox değildir.
+- **Dry-run:** Üst çubuktaki onay kutusu, `--dry-run` bayrağı ya da `settings.dry_run` ile açılır. Hiçbir şey çalıştırılmaz; çözülmüş yollar, ortam değişkenleri ve adımlar gösterilir.
+
+## 6. Loglar ve istatistikler
+
+| Dosya | İçerik |
+|---|---|
+| `data/launcher.log` | Tüm olaylar ve süreç çıktıları (2 MB × 5 dönen dosya) |
+| `data/logs/<id>.out.log` / `.err.log` | Her öğenin son çalıştırmasındaki stdout/stderr çıktısı |
+| `data/history.json` | Kullanım sayısı, son çalıştırma, açılış süresi, toplam süre, son çıkış kodu |
+
+Süreç çıktısı pipe yerine dosyaya yazılır ve canlı izlenir. Bu yüzden launcher kapatılsa bile açık bırakılan uygulamalar çalışmaya devam eder.
+Steam ile başlatılan oyunlarda takip edilen süreç `steam` komutudur, oyunun kendisi değil. Steam oyunu kendi sürecinde açar, bu yüzden kart kısa süre sonra yeniden **Hazır** olur.
+
+## 7. Ayarlar (`config/settings.json`)
+
+| Anahtar | Varsayılan | Açıklama |
+|---|---|---|
+| `drives` | `{}` | Dual-boot disk takma adları (bkz. bölüm 4) |
+| `command_timeout` | `60` | pre/post komutları için zaman aşımı (sn) |
+| `stop_grace_seconds` | `5` | Durdur'da SIGTERM'den sonra SIGKILL'e kadar beklenecek süre |
+| `confirm_dangerous` | `true` | Tehlikeli komutlarda onay iste |
+| `dry_run` | `false` | Launcher dry-run modunda açılsın |
+| `recent_limit` | `8` | Son kullanılanlar bandındaki öğe sayısı |
+| `editor` | `""` | Örn. `"kate --line {line} {file}"`. Boşsa VS Code, o da yoksa sistemin varsayılan uygulaması |
+| `log_max_lines` | `5000` | Log panelinde tutulacak satır sayısı |
+| `status_refresh_seconds` | `5` | Yol ve sürücü durumlarının yenilenme aralığı |
+| `shell_linux` | `/bin/bash` | `command` türü ve pre/post komutları için kabuk |
+| `hide_unsupported` | `true` | Aktif OS için profili olmayan kartları gizle. Üst çubuktaki "N gizli" butonu geçici olarak gösterir. |
+
+## 8. Klasör yapısı
+
+```
+custom-launcher/
+├── install.sh               Linux tek komut kurulum / güncelleme / kaldırma
+├── launcher.py              kaynak koddan çalıştırma giriş noktası
+├── src/launcher/
+│   ├── core/                Qt'siz çekirdek: models, schema, config, platform, runner, safety, errors, history
+│   ├── ui/                  PySide6: main_window, card, log_panel, dialogs, bridge, flow_layout, theme
+│   ├── main.py              argümanlar, GUI/CLI seçimi
+│   ├── paths.py             program dizini / kullanıcı dizini ayrımı
+│   ├── context.py           GUI ve CLI'nin paylaştığı uygulama bağlamı
+│   ├── cli.py               --check / --list / --run
+│   └── strings_tr.py        arayüz metinleri
+├── config/                  apps.example.json, settings.example.json (kişisel dosyalar git dışında)
+├── scripts/                 yerinde kurulum/çalıştırma (sh, ps1, bat) + örnek betikler
+├── packaging/               PyInstaller tanımı (Windows exe)
+├── .github/workflows/       testler + her v* etiketinde Windows exe sürümü
+├── assets/                  icons/, themes/dark.qss
+└── tests/                   unittest testleri
+```
+
+## 9. Testler ve sürüm çıkarma
+
+```bash
+python3 -m unittest discover -s tests -t .
+```
+Yeni sürüm: `git tag v1.0.1 && git push --tags`. GitHub Actions testleri çalıştırır, Windows'ta `CustomLauncher.exe` üretir ve Releases sayfasına ekler.
+
+## Lisans
+
+MIT — bkz. [LICENSE](LICENSE).

@@ -1,0 +1,170 @@
+{
+  "version": 1,
+  "_not": "Örnek yapılandırma. Kendi programlarınızı ekleyin; alan açıklamaları README.md → 'Yeni uygulama ekleme'. '_' ile başlayan alanlar yorumdur.",
+  "items": [
+    {
+      "id": "steam",
+      "name": "Steam",
+      "description": "Steam istemcisi.",
+      "category": "Oyun",
+      "tags": ["steam"],
+      "favorite": true,
+      "profiles": {
+        "linux": { "type": "executable", "target": "steam" },
+        "windows": { "type": "executable", "target": "${SYSTEMDRIVE}/Program Files (x86)/Steam/steam.exe" }
+      }
+    },
+    {
+      "id": "windows-oyunu",
+      "name": "Windows Diskindeki Oyun (örnek)",
+      "description": "Dual-boot örneği: ${WIN_C} sürücüsü settings.json'da tanımlıdır. Linux'ta disk bağlı değilse uyarı verir.",
+      "category": "Oyun",
+      "tags": ["dual-boot", "örnek"],
+      "profiles": {
+        "linux": {
+          "type": "executable",
+          "target": "steam",
+          "args": ["steam://rungameid/730"],
+          "require_mount": "WIN_C",
+          "check_path": "${WIN_C}/Program Files (x86)/Steam"
+        },
+        "windows": {
+          "type": "executable",
+          "target": "${WIN_C}/Program Files (x86)/Steam/steam.exe",
+          "args": ["-applaunch", "730"]
+        }
+      }
+    },
+    {
+      "id": "vscode",
+      "name": "VS Code",
+      "description": "Visual Studio Code.",
+      "category": "Proje",
+      "tags": ["ide", "geliştirme"],
+      "favorite": true,
+      "profiles": {
+        "linux": { "type": "executable", "target": "code" },
+        "windows": { "type": "executable", "target": "${LOCALAPPDATA}/Programs/Microsoft VS Code/Code.exe" }
+      }
+    },
+    {
+      "id": "discord",
+      "name": "Discord",
+      "description": "Sohbet.",
+      "category": "Araç",
+      "tags": ["iletişim"],
+      "icon": "💬",
+      "profiles": {
+        "linux": { "type": "executable", "target": "discord" },
+        "windows": { "type": "executable", "target": "${LOCALAPPDATA}/Discord/Update.exe", "args": ["--processStart", "Discord.exe"] }
+      }
+    },
+    {
+      "id": "firefox",
+      "name": "Firefox",
+      "description": "Tarayıcı.",
+      "category": "Araç",
+      "tags": ["tarayıcı"],
+      "profiles": {
+        "linux": { "type": "executable", "target": "firefox" },
+        "windows": { "type": "executable", "target": "${PROGRAMFILES}/Mozilla Firefox/firefox.exe" }
+      }
+    },
+    {
+      "id": "obs",
+      "name": "OBS Studio",
+      "description": "Ekran kaydı / yayın.",
+      "category": "Araç",
+      "tags": ["medya"],
+      "profiles": {
+        "linux": { "type": "executable", "target": "obs" },
+        "windows": {
+          "type": "executable",
+          "target": "${PROGRAMFILES}/obs-studio/bin/64bit/obs64.exe",
+          "working_dir": "${PROGRAMFILES}/obs-studio/bin/64bit"
+        }
+      }
+    },
+    {
+      "id": "http-sunucu",
+      "name": "Yerel HTTP Sunucusu",
+      "description": "Ev klasörünü http://localhost:8000 adresinde yayınlar. Durdur ile kapatılır.",
+      "category": "Sunucu",
+      "tags": ["python", "localhost"],
+      "profiles": {
+        "linux": {
+          "type": "command",
+          "target": "python3 -m http.server 8000 --bind 127.0.0.1",
+          "working_dir": "${HOME}",
+          "pre_commands": ["echo \"Sunucu hazırlanıyor: $(pwd)\""],
+          "post_commands": ["echo 'Sunucu kapandı.'"]
+        },
+        "windows": {
+          "type": "command",
+          "target": "py -m http.server 8000 --bind 127.0.0.1",
+          "working_dir": "${USERPROFILE}"
+        }
+      }
+    },
+    {
+      "id": "localhost-8000",
+      "name": "localhost:8000",
+      "description": "Yerel HTTP sunucusunu tarayıcıda açar.",
+      "category": "Web",
+      "tags": ["localhost"],
+      "profiles": {
+        "linux": { "type": "url", "target": "http://localhost:8000" },
+        "windows": { "type": "url", "target": "http://localhost:8000" }
+      }
+    },
+    {
+      "id": "github",
+      "name": "GitHub",
+      "description": "GitHub ana sayfası.",
+      "category": "Web",
+      "tags": ["geliştirme"],
+      "profiles": {
+        "linux": { "type": "url", "target": "https://github.com" },
+        "windows": { "type": "url", "target": "https://github.com" }
+      }
+    },
+    {
+      "id": "sistem-raporu",
+      "name": "Sistem Raporu",
+      "description": "Disk, bellek ve bağlı sürücüleri raporlayan örnek betik.",
+      "category": "Script",
+      "tags": ["bakım"],
+      "profiles": {
+        "linux": {
+          "type": "script",
+          "target": "${LAUNCHER}/scripts/ornek_hazirlik.sh",
+          "env": { "RAPOR_BASLIK": "Linux Sistem Raporu" },
+          "timeout": 30
+        },
+        "windows": {
+          "type": "script",
+          "target": "${LAUNCHER}/scripts/ornek_hazirlik.ps1",
+          "env": { "RAPOR_BASLIK": "Windows Sistem Raporu" },
+          "timeout": 30
+        }
+      }
+    },
+    {
+      "id": "kucuk-resim-onbellegi",
+      "name": "Küçük Resim Önbelleğini Temizle",
+      "description": "Tehlikeli komut onayı örneği: çalıştırmadan önce onay ister.",
+      "category": "Araç",
+      "tags": ["bakım"],
+      "profiles": {
+        "linux": {
+          "type": "command",
+          "target": "rm -rf \"$HOME/.cache/thumbnails/\"* && echo 'Önbellek temizlendi.'"
+        },
+        "windows": {
+          "type": "command",
+          "target": "del /q \"%LOCALAPPDATA%\\Microsoft\\Windows\\Explorer\\thumbcache_*.db\""
+        }
+      }
+    }
+  ]
+}

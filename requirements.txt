@@ -1,0 +1,2 @@
+# Arayüz için tek dış bağımlılık. Çekirdek (config, süreç motoru, CLI) yalnızca standart kütüphaneyi kullanır.
+PySide6>=6.5

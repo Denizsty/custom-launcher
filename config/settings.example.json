@@ -1,0 +1,21 @@
+{
+  "_not": "Sürücü takma adları apps.json içinde ${AD} biçiminde kullanılır. Her disk için Linux'tan ve Windows'tan görünen kök yolu yazın. 'device' (Linux) doluysa kartta 'Sürücüyü Bağla' butonu çıkar; UUID'yi 'lsblk -f' ile bulun.",
+  "drives": {
+    "WIN_C": {
+      "label": "Windows (C:)",
+      "linux": "/mnt/windows",
+      "windows": "C:\\",
+      "device": null
+    }
+  },
+  "command_timeout": 60,
+  "stop_grace_seconds": 5,
+  "confirm_dangerous": true,
+  "dry_run": false,
+  "recent_limit": 8,
+  "editor": "",
+  "log_max_lines": 5000,
+  "status_refresh_seconds": 5,
+  "shell_linux": "/bin/bash",
+  "hide_unsupported": true
+}

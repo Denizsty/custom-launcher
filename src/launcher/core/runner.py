@@ -1,0 +1,609 @@
+"""Süreç yürütme motoru.
+
+Akış: build_plan() → (dry-run ise yalnızca plan.describe()) → ProcessRunner.launch()
+  1. pre_commands sırayla, zaman aşımıyla çalışır; biri başarısız olursa başlatma iptal.
+  2. Ana süreç ayrı bir süreç grubunda başlatılır. stdout/stderr data/logs/<id>.*.log
+     dosyalarına yazılır ve canlı olarak izlenir (tail). Böylece launcher kapansa
+     bile süreç SIGPIPE ile ölmez ve son çalıştırmanın çıktısı diskte kalır.
+  3. Süreç bitince çıkış kodu yakalanır, Türkçe açıklanır, post_commands çalışır.
+
+Tüm geri bildirimler RunnerCallbacks ile iletilir; callback'ler işçi
+thread'lerden çağrılır (arayüz katmanı bunları Qt sinyallerine köprüler).
+"""
+
+from __future__ import annotations
+
+import locale
+import logging
+import os
+import shlex
+import shutil
+import signal
+import subprocess
+import threading
+import time
+import webbrowser
+from dataclasses import dataclass, field
+from pathlib import Path
+from typing import Callable
+
+from .errors import LauncherError, explain_exception, explain_exit_code
+from .history import History
+from .models import OS_LABELS, AppItem, Settings, Status
+from .platform import PathResolver, _looks_like_path, _split
+from .safety import PHASE_LABELS, Finding, scan_command
+
+log = logging.getLogger("launcher.runner")
+out_log = logging.getLogger("launcher.output")
+
+SYSTEM_LOG_ID = "_sistem"
+
+
+# --------------------------------------------------------------------------- #
+# Plan
+# --------------------------------------------------------------------------- #
+@dataclass
+class Step:
+    phase: str                     # pre | main | post
+    display: str                   # kullanıcıya gösterilecek komut metni
+    argv: list[str] | None = None  # shell=False ile çalıştırılır
+    shell_cmd: str | None = None   # Windows'ta shell=True ile çalıştırılır
+
+    @property
+    def is_shell(self) -> bool:
+        return self.shell_cmd is not None
+
+
+@dataclass
+class LaunchPlan:
+    item_id: str
+    item_name: str
+    os_name: str
+    profile_os: str
+    profile_type: str
+    cwd: str | None
+    env: dict[str, str]
+    steps: list[Step]
+    url: str | None = None
+    timeout: float | None = None
+    findings: list[Finding] = field(default_factory=list)
+    warnings: list[str] = field(default_factory=list)
+
+    @property
+    def main(self) -> Step | None:
+        return next((s for s in self.steps if s.phase == "main"), None)
+
+    def phase_steps(self, phase: str) -> list[Step]:
+        return [s for s in self.steps if s.phase == phase]
+
+    def describe(self) -> str:
+        """Dry-run önizlemesi için okunabilir Türkçe plan."""
+        lines = [
+            f"Öğe            : {self.item_name} ({self.item_id})",
+            f"Aktif OS       : {OS_LABELS.get(self.os_name, self.os_name)}",
+            f"Kullanılan profil: {OS_LABELS.get(self.profile_os, self.profile_os)} · tür: {self.profile_type}",
+            f"Çalışma dizini : {self.cwd or '(launcher dizini)'}",
+        ]
+        if self.env:
+            lines.append("Ortam değişkenleri:")
+            lines.extend(f"    {k}={v}" for k, v in self.env.items())
+        lines.append("Çalışacak adımlar:")
+        n = 0
+        for step in self.steps:
+            n += 1
+            lines.append(f"  {n}. [{PHASE_LABELS[step.phase]}] {step.display}")
+        if self.url:
+            n += 1
+            lines.append(f"  {n}. [Ana] Varsayılan tarayıcıda aç → {self.url}")
+        lines.append(f"Zaman aşımı    : {f'{self.timeout:g} sn' if self.timeout else 'yok'}")
+        if self.warnings:
+            lines.append("")
+            lines.append("⚠ Uyarılar:")
+            lines.extend(f"  • {w}" for w in self.warnings)
+        if self.findings:
+            lines.append("")
+            lines.append("⛔ Tehlikeli olabilecek komutlar:")
+            lines.extend(f"  • {f}" for f in self.findings)
+        return "\n".join(lines)
+
+
+def _join_cmd(argv: list[str], os_name: str) -> str:
+    return subprocess.list2cmdline(argv) if os_name == "windows" else shlex.join(argv)
+
+
+def default_interpreter(path: str, os_name: str) -> list[str]:
+    """Betik uzantısına göre varsayılan yorumlayıcı."""
+    ext = os.path.splitext(path)[1].lower()
+    if os_name == "windows":
+        if ext == ".ps1":
+            return ["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File"]
+        if ext in (".bat", ".cmd"):
+            return ["cmd.exe", "/c"]
+        if ext in (".py", ".pyw"):
+            return ["py"] if shutil.which("py") else ["python"]
+        if ext == ".sh":
+            return ["bash"]
+        if ext in (".js", ".mjs"):
+            return ["node"]
+        return []
+    if ext == ".sh":
+        return ["bash"]
+    if ext == ".py":
+        return ["python3"]
+    if ext == ".ps1":
+        return ["pwsh", "-NoProfile", "-File"]
+    if ext in (".js", ".mjs"):
+        return ["node"]
+    return []  # doğrudan çalıştır (shebang + chmod +x gerekir)
+
+
+def build_plan(item: AppItem, resolver: PathResolver, settings: Settings) -> LaunchPlan:
+    """Bir öğenin aktif OS'te nasıl çalışacağını hesaplar (hiçbir şey çalıştırmaz)."""
+    os_name = resolver.os_name
+    profile = item.profile_for(os_name)
+    profile_os = item.effective_os(os_name)
+    if profile is None:
+        raise LauncherError(
+            "Bu işletim sistemi için profil yok",
+            f"'{item.name}' öğesinde '{profile_os}' profili tanımlı değil.",
+            "apps.json'da öğenin 'profiles' bölümüne bu işletim sistemini ekleyin.",
+            code="no_profile",
+        )
+    exp = resolver.expand_text
+    base = str(resolver.launcher_root)
+
+    def abs_path(text: str) -> str:
+        p = resolver.expand_path(text)
+        return p if os.path.isabs(p) else os.path.normpath(os.path.join(cwd or base, p))
+
+    cwd = resolver.expand_path(profile.working_dir) if profile.working_dir else None
+    if cwd and not os.path.isabs(cwd):
+        cwd = os.path.normpath(os.path.join(base, cwd))
+    env = {k: exp(v) for k, v in profile.env.items()}
+    args = [exp(a) for a in profile.args]
+
+    def shell_step(phase: str, cmd: str) -> Step:
+        if os_name == "windows":
+            return Step(phase, cmd, shell_cmd=cmd)
+        return Step(phase, cmd, argv=[settings.shell_linux, "-c", cmd])
+
+    steps = [shell_step("pre", exp(c)) for c in profile.pre_commands]
+    url = None
+    warnings: list[str] = []
+
+    if profile.type == "url":
+        url = exp(profile.target)
+    elif profile.type == "command":
+        cmd = exp(profile.target)
+        if args:
+            cmd = f"{cmd} {_join_cmd(args, os_name)}"
+        steps.append(shell_step("main", cmd))
+    else:
+        if profile.type == "script" or _looks_like_path(profile.target):
+            target = abs_path(profile.target)
+        else:
+            target = shutil.which(profile.target) or profile.target
+        if profile.interpreter:
+            prefix = _split(exp(profile.interpreter), os_name)
+        elif profile.type == "script":
+            prefix = default_interpreter(target, os_name)
+        else:
+            prefix = []
+        if os_name == "windows" and not prefix and target.lower().endswith((".cmd", ".bat")):
+            prefix = ["cmd.exe", "/c"]  # .cmd dosyaları CreateProcess ile doğrudan çalışmaz
+        if os_name == "linux" and target.lower().endswith(".exe") and not prefix:
+            warnings.append("Windows .exe dosyası Linux'ta doğrudan çalışmaz; 'interpreter': \"wine\" ekleyin.")
+        argv = [*prefix, target, *args]
+        steps.append(Step("main", _join_cmd(argv, os_name), argv=argv))
+
+    steps.extend(shell_step("post", exp(c)) for c in profile.post_commands)
+
+    findings: list[Finding] = []
+    for step in steps:
+        findings.extend(scan_command(step.display, step.phase))
+
+    return LaunchPlan(
+        item_id=item.id,
+        item_name=item.name,
+        os_name=os_name,
+        profile_os=profile_os,
+        profile_type=profile.type,
+        cwd=cwd,
+        env=env,
+        steps=steps,
+        url=url,
+        timeout=profile.timeout,
+        findings=findings,
+        warnings=warnings,
+    )
+
+
+# --------------------------------------------------------------------------- #
+# Yürütme
+# --------------------------------------------------------------------------- #
+def _noop(*_args) -> None:
+    return None
+
+
+@dataclass
+class RunnerCallbacks:
+    on_output: Callable[[str, str, str], None] = _noop        # item_id, akış, metin
+    on_status: Callable[[str, Status, str], None] = _noop     # item_id, durum, mesaj
+    on_error: Callable[[str, LauncherError], None] = _noop    # item_id, hata
+    on_finished: Callable[[str, int | None, float], None] = _noop  # item_id, çıkış kodu, süre
+    on_utility_done: Callable[[str, int, str], None] = _noop  # anahtar, çıkış kodu, çıktı
+
+
+class _SafeCallbacks:
+    """Callback'lerdeki hataların süreç takibini bozmasını engeller."""
+
+    def __init__(self, inner: RunnerCallbacks):
+        self._inner = inner
+
+    def __getattr__(self, name: str):
+        fn = getattr(self._inner, name)
+
+        def safe(*args):
+            try:
+                fn(*args)
+            except Exception:  # noqa: BLE001
+                log.exception("Callback hatası (%s)", name)
+
+        return safe
+
+
+def _decode(data: bytes) -> str:
+    try:
+        return data.decode("utf-8")
+    except UnicodeDecodeError:
+        return data.decode(locale.getpreferredencoding(False) or "latin-1", errors="replace")
+
+
+class _FileTail:
+    """Alt sürecin yazdığı log dosyasını satır satır izler."""
+
+    def __init__(self, path: Path, stream: str):
+        self.stream = stream
+        self._fh = open(path, "rb")  # noqa: SIM115 — thread boyunca açık kalır
+        self._buf = b""
+
+    def poll(self) -> list[str]:
+        data = self._fh.read()
+        if not data:
+            return []
+        self._buf += data
+        *lines, self._buf = self._buf.split(b"\n")
+        return [_decode(line).rstrip("\r") for line in lines]
+
+    def close(self) -> list[str]:
+        rest = self.poll()
+        if self._buf:
+            rest.append(_decode(self._buf).rstrip("\r"))
+            self._buf = b""
+        self._fh.close()
+        return rest
+
+
+@dataclass
+class _Run:
+    plan: LaunchPlan
+    proc: subprocess.Popen | None = None
+    started: float = 0.0
+    stop_requested: bool = False
+    thread: threading.Thread | None = None
+
+
+class ProcessRunner:
+    def __init__(self, settings: Settings, logs_dir: Path, history: History,
+                 callbacks: RunnerCallbacks | None = None):
+        self.settings = settings
+        self.logs_dir = logs_dir
+        self.history = history
+        self.cb = _SafeCallbacks(callbacks or RunnerCallbacks())
+        self._runs: dict[str, _Run] = {}
+        self._lock = threading.Lock()
+
+    # ------------------------------------------------------------------ #
+    # Durum sorguları
+    # ------------------------------------------------------------------ #
+    def is_running(self, item_id: str) -> bool:
+        with self._lock:
+            return item_id in self._runs
+
+    def running_ids(self) -> list[str]:
+        with self._lock:
+            return list(self._runs)
+
+    def pid_of(self, item_id: str) -> int | None:
+        with self._lock:
+            run = self._runs.get(item_id)
+            return run.proc.pid if run and run.proc else None
+
+    # ------------------------------------------------------------------ #
+    # Başlatma / durdurma
+    # ------------------------------------------------------------------ #
+    def launch(self, plan: LaunchPlan) -> threading.Thread:
+        with self._lock:
+            if plan.item_id in self._runs:
+                raise LauncherError(
+                    "Zaten çalışıyor",
+                    f"'{plan.item_name}' şu anda çalışıyor.",
+                    "Yeniden başlatmak için önce durdurun.",
+                    code="already_running",
+                )
+            run = _Run(plan)
+            self._runs[plan.item_id] = run
+        thread = threading.Thread(target=self._worker, args=(run,), daemon=True,
+                                  name=f"run-{plan.item_id}")
+        run.thread = thread
+        thread.start()
+        return thread
+
+    def wait(self, item_id: str, timeout: float | None = None) -> None:
+        with self._lock:
+            run = self._runs.get(item_id)
+        if run and run.thread:
+            run.thread.join(timeout)
+
+    def stop(self, item_id: str) -> bool:
+        with self._lock:
+            run = self._runs.get(item_id)
+        if run is None:
+            return False
+        run.stop_requested = True
+        if run.proc is not None:
+            threading.Thread(target=self._terminate, args=(run,), daemon=True).start()
+        else:
+            self._emit(item_id, "info", "Başlatma iptal ediliyor (hazırlık adımı bitince durdurulacak)…")
+        return True
+
+    def stop_all(self, wait: bool = False) -> None:
+        ids = self.running_ids()
+        for item_id in ids:
+            self.stop(item_id)
+        if wait:
+            deadline = time.monotonic() + self.settings.stop_grace_seconds + 3
+            for item_id in ids:
+                self.wait(item_id, max(0.1, deadline - time.monotonic()))
+
+    # ------------------------------------------------------------------ #
+    # Yardımcılar
+    # ------------------------------------------------------------------ #
+    def _emit(self, item_id: str, stream: str, text: str) -> None:
+        out_log.debug("[%s][%s] %s", item_id, stream, text)
+        self.cb.on_output(item_id, stream, text)
+
+    def _platform_kwargs(self, os_name: str) -> dict:
+        if os_name == "windows":
+            flags = getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0) | getattr(subprocess, "CREATE_NO_WINDOW", 0)
+            return {"creationflags": flags}
+        return {"start_new_session": True}
+
+    def _env(self, plan: LaunchPlan) -> dict[str, str]:
+        env = os.environ.copy()
+        env.setdefault("PYTHONUNBUFFERED", "1")
+        env["LAUNCHER_ITEM_ID"] = plan.item_id
+        env["LAUNCHER_OS"] = plan.os_name
+        env.update(plan.env)
+        return env
+
+    def _run_aux(self, plan: LaunchPlan, step: Step, env: dict[str, str], idx: int,
+                 must_succeed: bool) -> None:
+        """pre/post komutunu çalıştırır, çıktısını loglar."""
+        label = PHASE_LABELS[step.phase]
+        item_id = plan.item_id
+        self._emit(item_id, "info", f"▶ [{label} {idx}] {step.display}")
+        kwargs = dict(cwd=plan.cwd, env=env, stdin=subprocess.DEVNULL, capture_output=True,
+                      timeout=self.settings.command_timeout)
+        if plan.os_name == "windows":
+            kwargs["creationflags"] = getattr(subprocess, "CREATE_NO_WINDOW", 0)
+        try:
+            if step.is_shell:
+                cp = subprocess.run(step.shell_cmd, shell=True, **kwargs)  # noqa: S602
+            else:
+                cp = subprocess.run(step.argv, **kwargs)  # noqa: S603
+        except (OSError, subprocess.SubprocessError, ValueError) as exc:
+            err = explain_exception(exc, step.display)
+            if must_succeed:
+                err.title = f"{label} komutu çalıştırılamadı: {err.title}"
+                raise err from exc
+            self._emit(item_id, "error", f"{label} komutu çalıştırılamadı: {err.full_text()}")
+            return
+        for line in _decode(cp.stdout).splitlines():
+            self._emit(item_id, "stdout", line)
+        for line in _decode(cp.stderr).splitlines():
+            self._emit(item_id, "stderr", line)
+        if cp.returncode != 0:
+            why = explain_exit_code(cp.returncode, plan.os_name)
+            if must_succeed:
+                raise LauncherError(
+                    "Hazırlık komutu başarısız oldu, başlatma iptal edildi",
+                    f"Komut: {step.display}\nÇıkış kodu {cp.returncode}: {why}",
+                    "Komutu terminalde elle çalıştırıp çıktısını kontrol edin; ayrıntılar log panelinde.",
+                    code="pre_failed",
+                )
+            self._emit(item_id, "error", f"{label} komutu başarısız (çıkış kodu {cp.returncode}: {why})")
+
+    def _run_posts(self, plan: LaunchPlan, env: dict[str, str]) -> None:
+        for i, step in enumerate(plan.phase_steps("post"), 1):
+            self._run_aux(plan, step, env, i, must_succeed=False)
+
+    def _spawn(self, plan: LaunchPlan, step: Step, env: dict[str, str]):
+        self.logs_dir.mkdir(parents=True, exist_ok=True)
+        out_path = self.logs_dir / f"{plan.item_id}.out.log"
+        err_path = self.logs_dir / f"{plan.item_id}.err.log"
+        out_f = open(out_path, "wb")  # noqa: SIM115
+        err_f = open(err_path, "wb")  # noqa: SIM115
+        try:
+            kwargs = dict(cwd=plan.cwd, env=env, stdin=subprocess.DEVNULL, stdout=out_f,
+                          stderr=err_f, **self._platform_kwargs(plan.os_name))
+            if step.is_shell:
+                proc = subprocess.Popen(step.shell_cmd, shell=True, **kwargs)  # noqa: S602
+            else:
+                proc = subprocess.Popen(step.argv, **kwargs)  # noqa: S603
+        finally:
+            out_f.close()
+            err_f.close()
+        return proc, [_FileTail(out_path, "stdout"), _FileTail(err_path, "stderr")]
+
+    def _terminate(self, run: _Run) -> None:
+        proc = run.proc
+        if proc is None or proc.poll() is not None:
+            return
+        item_id = run.plan.item_id
+        windows = run.plan.os_name == "windows"
+        self._emit(item_id, "info", "■ Durduruluyor…")
+        try:
+            if windows:
+                subprocess.run(["taskkill", "/PID", str(proc.pid), "/T"], capture_output=True)
+            else:
+                os.killpg(proc.pid, signal.SIGTERM)
+        except (ProcessLookupError, OSError):
+            return
+        try:
+            proc.wait(self.settings.stop_grace_seconds)
+        except subprocess.TimeoutExpired:
+            self._emit(item_id, "error",
+                       f"Süreç {self.settings.stop_grace_seconds:g} sn içinde kapanmadı; zorla sonlandırılıyor.")
+            try:
+                if windows:
+                    subprocess.run(["taskkill", "/PID", str(proc.pid), "/T", "/F"], capture_output=True)
+                else:
+                    os.killpg(proc.pid, signal.SIGKILL)
+            except (ProcessLookupError, OSError):
+                pass
+
+    # ------------------------------------------------------------------ #
+    # İşçi thread
+    # ------------------------------------------------------------------ #
+    def _worker(self, run: _Run) -> None:
+        plan = run.plan
+        item_id = plan.item_id
+        t0 = time.monotonic()
+        final_status, final_msg = Status.READY, ""
+        error: LauncherError | None = None
+        exit_code: int | None = None
+        runtime = 0.0
+        finished = False
+
+        self.cb.on_status(item_id, Status.STARTING, "Başlatılıyor…")
+        log.info("Başlatılıyor: %s [%s/%s]", item_id, plan.profile_os, plan.profile_type)
+        env = self._env(plan)
+        try:
+            for i, step in enumerate(plan.phase_steps("pre"), 1):
+                if run.stop_requested:
+                    raise LauncherError("Başlatma iptal edildi", "Kullanıcı durdurdu.", code="cancelled")
+                self._run_aux(plan, step, env, i, must_succeed=True)
+            if run.stop_requested:
+                raise LauncherError("Başlatma iptal edildi", "Kullanıcı durdurdu.", code="cancelled")
+
+            if plan.url is not None:
+                self._emit(item_id, "info", f"🌐 Tarayıcıda açılıyor: {plan.url}")
+                if not webbrowser.open(plan.url):
+                    raise LauncherError(
+                        "Tarayıcı açılamadı",
+                        f"URL: {plan.url}",
+                        "Sistemde varsayılan bir tarayıcı tanımlı olduğundan emin olun.",
+                        code="browser",
+                    )
+                self.history.record_start(item_id, (time.monotonic() - t0) * 1000)
+                self._run_posts(plan, env)
+                exit_code, finished = 0, True
+                final_msg = "URL açıldı."
+                return
+
+            main = plan.main
+            assert main is not None
+            proc, tails = self._spawn(plan, main, env)
+            run.proc = proc
+            run.started = time.monotonic()
+            launch_ms = (run.started - t0) * 1000
+            self.history.record_start(item_id, launch_ms)
+            self.cb.on_status(item_id, Status.RUNNING, f"PID {proc.pid}")
+            self._emit(item_id, "info", f"▶ Süreç başladı (PID {proc.pid}, açılış {launch_ms:.0f} ms)")
+            log.info("Başladı: %s PID=%s", item_id, proc.pid)
+
+            timed_out = False
+            while True:
+                for tail in tails:
+                    for line in tail.poll():
+                        self._emit(item_id, tail.stream, line)
+                rc = proc.poll()
+                if rc is not None:
+                    break
+                if plan.timeout and not timed_out and time.monotonic() - run.started > plan.timeout:
+                    timed_out = True
+                    self._emit(item_id, "error", f"⏱ Zaman aşımı ({plan.timeout:g} sn) — süreç sonlandırılıyor.")
+                    threading.Thread(target=self._terminate, args=(run,), daemon=True).start()
+                time.sleep(0.15)
+            for tail in tails:
+                for line in tail.close():
+                    self._emit(item_id, tail.stream, line)
+
+            exit_code = rc
+            runtime = time.monotonic() - run.started
+            finished = True
+            why = explain_exit_code(rc, plan.os_name)
+            self.history.record_exit(item_id, rc, runtime)
+            self._emit(item_id, "info", f"■ Süreç sonlandı — çıkış kodu {rc} ({why}), süre {runtime:.1f} sn")
+            log.info("Bitti: %s rc=%s süre=%.1fs", item_id, rc, runtime)
+
+            self._run_posts(plan, env)
+
+            if run.stop_requested:
+                final_msg = "Kullanıcı tarafından durduruldu."
+            elif timed_out:
+                error = LauncherError(
+                    "Zaman aşımı",
+                    f"'{plan.item_name}' {plan.timeout:g} saniye içinde bitmediği için sonlandırıldı.",
+                    "apps.json'daki 'timeout' değerini artırın veya kaldırın.",
+                    code="timeout",
+                )
+            elif rc != 0:
+                error = LauncherError(
+                    f"Uygulama hata koduyla kapandı ({rc})",
+                    f"{why}.\nKomut: {main.display}",
+                    "Ayrıntılar için log panelindeki stderr çıktısına bakın.",
+                    code="exit_code",
+                )
+            else:
+                final_msg = "Son çalıştırma başarıyla tamamlandı."
+        except Exception as exc:  # noqa: BLE001 — tüm hatalar kullanıcıya açıklanmalı
+            target = plan.main.display if plan.main else (plan.url or "")
+            error = explain_exception(exc, target)
+            if run.proc is None:
+                self.history.record_failure(item_id)
+            log.error("Başlatma hatası: %s: %s", item_id, error.full_text().replace("\n", " | "))
+        finally:
+            with self._lock:
+                self._runs.pop(item_id, None)
+            if error is not None:
+                if error.code == "cancelled":
+                    final_status, final_msg = Status.READY, "Başlatma iptal edildi."
+                    self._emit(item_id, "info", final_msg)
+                else:
+                    final_status, final_msg = Status.ERROR, error.title
+                    self._emit(item_id, "error", error.full_text())
+                    self.cb.on_error(item_id, error)
+            self.cb.on_status(item_id, final_status, final_msg)
+            if finished:
+                self.cb.on_finished(item_id, exit_code, runtime)
+
+    # ------------------------------------------------------------------ #
+    # Yardımcı komutlar (ör. sürücü bağlama)
+    # ------------------------------------------------------------------ #
+    def run_utility(self, key: str, argv: list[str]) -> None:
+        def work() -> None:
+            self._emit(SYSTEM_LOG_ID, "info", f"▶ {_join_cmd(argv, 'linux')}")
+            try:
+                cp = subprocess.run(argv, capture_output=True, timeout=self.settings.command_timeout,
+                                    stdin=subprocess.DEVNULL)
+                text = (_decode(cp.stdout) + _decode(cp.stderr)).strip()
+                rc = cp.returncode
+            except (OSError, subprocess.SubprocessError) as exc:
+                text, rc = explain_exception(exc, argv[0]).full_text(), -1
+            for line in text.splitlines():
+                self._emit(SYSTEM_LOG_ID, "stdout" if rc == 0 else "stderr", line)
+            self.cb.on_utility_done(key, rc, text)
+
+        threading.Thread(target=work, daemon=True, name=f"util-{key}").start()
