@@ -37,17 +37,17 @@ Her öğe için ayrı `linux` / `windows` profili tanımlanır; açılışta akt
 
 ### Linux (tek komut)
 ```bash
-curl -fsSL https://raw.githubusercontent.com/Sashimiiiiiii/custom-launcher/main/install.sh | bash
+curl -fsSL https://raw.githubusercontent.com/Denizsty/custom-launcher/main/install.sh | bash
 ```
 Gereksinimler: `git`, Python 3.10+ ve `python3-venv`. Eksik olanlar varsa betik dağıtımına uygun kurulum komutunu söyler.
 Program `~/.local/share/custom-launcher` içine kurulur. Uygulama menüsüne **Custom Launcher** ve terminale `custom-launcher` komutu eklenir.
 Güncellemek için aynı komutu tekrar çalıştırın. Kaldırmak için:
 ```bash
-curl -fsSL https://raw.githubusercontent.com/Sashimiiiiiii/custom-launcher/main/install.sh | bash -s -- --uninstall
+curl -fsSL https://raw.githubusercontent.com/Denizsty/custom-launcher/main/install.sh | bash -s -- --uninstall
 ```
 
 ### Windows
-[Releases](https://github.com/Sashimiiiiiii/custom-launcher/releases/latest) sayfasından:
+[Releases](https://github.com/Denizsty/custom-launcher/releases/latest) sayfasından:
 - **CustomLauncher-Setup.exe** (önerilen): Başlat menüsü ve masaüstü kısayolu, isteğe bağlı "Windows açılınca tepside başlat", `Ctrl+Alt+Space` hızlı başlatıcı kısayolu ve kaldırıcı ekler. Kullanıcı klasörüne kurulur, yönetici izni istemez.
 - **CustomLauncher.exe**: Kurulumsuz, taşınabilir tek dosya.
 
@@ -55,7 +55,7 @@ Python gerekmez. İmzasız olduğu için SmartScreen ilk açılışta uyarı ver
 
 ### Kaynak koddan (geliştiriciler)
 ```bash
-git clone https://github.com/Sashimiiiiiii/custom-launcher.git && cd custom-launcher
+git clone https://github.com/Denizsty/custom-launcher.git && cd custom-launcher
 python3 -m pip install -r requirements.txt
 python3 launcher.py
 ```

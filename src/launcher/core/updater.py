@@ -32,7 +32,7 @@ from .. import __version__
 from ..i18n import _
 from .errors import LauncherError
 
-REPO = "Sashimiiiiiii/custom-launcher"
+REPO = "Denizsty/custom-launcher"
 API_LATEST = f"https://api.github.com/repos/{REPO}/releases/latest"
 RELEASES_URL = f"https://github.com/{REPO}/releases/latest"
 EXE_ASSET = "CustomLauncher.exe"

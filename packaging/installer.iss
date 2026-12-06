@@ -11,10 +11,10 @@
 AppId={{6B6F2B9E-3D1C-4C35-9C1E-7A0B3C2D5E41}
 AppName=Custom Launcher
 AppVersion={#AppVersion}
-AppPublisher=Sashimiiiiiii
-AppPublisherURL=https://github.com/Sashimiiiiiii/custom-launcher
-AppSupportURL=https://github.com/Sashimiiiiiii/custom-launcher/issues
-AppUpdatesURL=https://github.com/Sashimiiiiiii/custom-launcher/releases
+AppPublisher=Denizsty
+AppPublisherURL=https://github.com/Denizsty/custom-launcher
+AppSupportURL=https://github.com/Denizsty/custom-launcher/issues
+AppUpdatesURL=https://github.com/Denizsty/custom-launcher/releases
 DefaultDirName={localappdata}\Programs\CustomLauncher
 DefaultGroupName=Custom Launcher
 DisableProgramGroupPage=yes
