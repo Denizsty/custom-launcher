@@ -11,6 +11,8 @@ datas = [
     (os.path.join(ROOT, "assets"), "assets"),
     (os.path.join(ROOT, "config", "apps.example.json"), "config"),
     (os.path.join(ROOT, "config", "settings.example.json"), "config"),
+    (os.path.join(ROOT, "config", "apps.example.en.json"), "config"),
+    (os.path.join(ROOT, "config", "settings.example.en.json"), "config"),
     (os.path.join(ROOT, "scripts", "ornek_hazirlik.ps1"), "scripts"),
     (os.path.join(ROOT, "scripts", "ornek_hazirlik.sh"), "scripts"),
 ]

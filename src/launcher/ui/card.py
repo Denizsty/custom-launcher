@@ -17,9 +17,9 @@ from PySide6.QtWidgets import (
     QVBoxLayout,
 )
 
-from .. import strings_tr as T
+from .. import strings as T
 from ..core.history import ItemStats
-from ..core.models import CATEGORY_ICONS, AppItem, Status
+from ..core.models import CATEGORY_ICONS, AppItem, Status, category_label
 from ..core.platform import CheckResult
 
 CARD_WIDTH = 326
@@ -32,24 +32,24 @@ CATEGORY_KEYS = {"Oyun": "oyun", "Araç": "arac", "Proje": "proje", "Sunucu": "s
 def _fmt_duration(seconds: float) -> str:
     seconds = int(seconds)
     if seconds < 60:
-        return f"{seconds} sn"
-    minutes, _ = divmod(seconds, 60)
+        return T.DUR_SEC.format(n=seconds)
+    minutes = seconds // 60
     hours, minutes = divmod(minutes, 60)
-    return f"{hours} sa {minutes} dk" if hours else f"{minutes} dk"
+    return T.DUR_HOUR.format(h=hours, m=minutes) if hours else T.DUR_MIN.format(m=minutes)
 
 
 def _fmt_ago(dt: datetime | None) -> str:
     if dt is None:
-        return "hiç"
+        return T.AGO_NEVER
     delta = (datetime.now() - dt).total_seconds()
     if delta < 60:
-        return "az önce"
+        return T.AGO_NOW
     if delta < 3600:
-        return f"{int(delta // 60)} dk önce"
+        return T.AGO_MIN.format(n=int(delta // 60))
     if delta < 86400:
-        return f"{int(delta // 3600)} sa önce"
+        return T.AGO_HOUR.format(n=int(delta // 3600))
     if delta < 7 * 86400:
-        return f"{int(delta // 86400)} gün önce"
+        return T.AGO_DAY.format(n=int(delta // 86400))
     return dt.strftime("%d.%m.%Y")
 
 
@@ -153,10 +153,10 @@ class AppCard(QFrame):
         self.item = item
         self.icon_label.setText(item.icon or CATEGORY_ICONS.get(item.category, "•"))
         self.title.setText(item.name)
-        self.title.setToolTip(f"{item.name}\nKimlik: {item.id}")
+        self.title.setToolTip(item.name + "\n" + T.ID_TIP.format(i=item.id))
         self.star.setChecked(item.favorite)
         self.setProperty("favorite", "true" if item.favorite else "false")
-        self.category_chip.setText(item.category)
+        self.category_chip.setText(category_label(item.category))
         for lbl in self.tag_labels:
             self.chips_layout.removeWidget(lbl)
             lbl.deleteLater()
@@ -200,31 +200,30 @@ class AppCard(QFrame):
 
     def set_stats(self, stats: ItemStats) -> None:
         if stats.count == 0:
-            self.meta.setText("Henüz çalıştırılmadı")
+            self.meta.setText(T.STATS_NEVER)
             self.meta.setToolTip("")
             return
-        parts = [f"{stats.count} kez", _fmt_ago(stats.last_run_dt)]
+        parts = [T.STATS_COUNT.format(n=stats.count), _fmt_ago(stats.last_run_dt)]
         if stats.avg_launch_ms is not None:
-            parts.append(f"açılış ~{stats.avg_launch_ms / 1000:.1f} sn")
+            parts.append(T.STATS_STARTUP.format(s=stats.avg_launch_ms / 1000))
         if stats.total_runtime_s >= 1:
-            parts.append(f"toplam {_fmt_duration(stats.total_runtime_s)}")
+            parts.append(T.STATS_TOTAL.format(d=_fmt_duration(stats.total_runtime_s)))
         self.meta.setText(" · ".join(parts))
-        tip = [
-            f"Kullanım sayısı: {stats.count}",
-            f"Son çalıştırma: {stats.last_run_dt.strftime('%d.%m.%Y %H:%M') if stats.last_run_dt else '-'}",
-            f"Son açılış süresi: {stats.last_launch_ms or 0:.0f} ms",
-            f"Toplam çalışma süresi: {_fmt_duration(stats.total_runtime_s)}",
-            f"Son çıkış kodu: {stats.last_exit_code if stats.last_exit_code is not None else '-'}",
-            f"Başarısız çalıştırma: {stats.failures}",
-        ]
-        self.meta.setToolTip("\n".join(tip))
+        self.meta.setToolTip(T.STATS_TIP.format(
+            c=stats.count,
+            l=stats.last_run_dt.strftime("%d.%m.%Y %H:%M") if stats.last_run_dt else "-",
+            m=stats.last_launch_ms or 0,
+            t=_fmt_duration(stats.total_runtime_s),
+            e=stats.last_exit_code if stats.last_exit_code is not None else "-",
+            f=stats.failures,
+        ))
 
     # ------------------------------------------------------------------ #
     def _effective(self) -> tuple[Status, str]:
         if self._starting:
-            return Status.STARTING, "Başlatılıyor…"
+            return Status.STARTING, Status.STARTING.label
         if self._running:
-            return Status.RUNNING, "Çalışıyor"
+            return Status.RUNNING, Status.RUNNING.label
         if self._runtime_error and self._check.status == Status.READY:
             return Status.ERROR, self._runtime_error
         return self._check.status, self._check.message
@@ -275,10 +274,10 @@ class AppCard(QFrame):
         menu.addAction(T.MENU_PREVIEW, lambda: self.preview_requested.emit(self.item.id))
         menu.addAction(T.MENU_OPEN_FOLDER, lambda: self.open_folder_requested.emit(self.item.id))
         menu.addSeparator()
-        fav = menu.addAction("Favorilerden çıkar" if self.item.favorite else "Favorilere ekle")
+        fav = menu.addAction(T.FAV_REMOVE if self.item.favorite else T.FAV_ADD)
         fav.triggered.connect(lambda: self.favorite_toggled.emit(self.item.id, not self.item.favorite))
         menu.addAction(T.BTN_LOG, lambda: self.log_requested.emit(self.item.id))
-        menu.addAction("Yapılandırmayı aç", lambda: self.config_requested.emit(self.item.id))
+        menu.addAction(T.OPEN_ITEM_CONFIG, lambda: self.config_requested.emit(self.item.id))
         menu.exec(event.globalPos())
 
     @staticmethod

@@ -22,6 +22,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
+from ..i18n import _
 from .errors import ConfigError
 from .models import AppItem, Settings
 from .schema import APPS_ROOT_SCHEMA, ITEM_SCHEMA, SETTINGS_SCHEMA, validate
@@ -38,33 +39,37 @@ DEFAULT_SETTINGS: dict[str, Any] = {
     "status_refresh_seconds": 5,
     "shell_linux": "/bin/bash",
     "hide_unsupported": True,
+    "language": "auto",
 }
 
-# json modülünün İngilizce hata mesajlarının Türkçe karşılıkları
-_JSON_MSG_TR = {
-    "Expecting ',' delimiter": "virgül (',') eksik",
-    "Expecting ':' delimiter": "iki nokta (':') eksik",
+# json modülünün hata mesajlarının daha anlaşılır karşılıkları: (Türkçe, İngilizce)
+_JSON_MSGS = {
+    "Expecting ',' delimiter": ("virgül (',') eksik", "missing comma (',')"),
+    "Expecting ':' delimiter": ("iki nokta (':') eksik", "missing colon (':')"),
     "Expecting property name enclosed in double quotes": (
-        "alan adı çift tırnak içinde olmalı (son öğeden sonra fazladan virgül olabilir)"
+        "alan adı çift tırnak içinde olmalı (son öğeden sonra fazladan virgül olabilir)",
+        "field names must be in double quotes (there may be a trailing comma after the last item)",
     ),
-    "Expecting value": "değer bekleniyordu (boş dosya veya fazladan virgül olabilir)",
-    "Extra data": "dosya sonunda fazladan veri var",
-    "Unterminated string starting at": "kapanmamış metin (tırnak eksik)",
-    "Invalid control character at": "metin içinde geçersiz karakter",
+    "Expecting value": ("değer bekleniyordu (boş dosya veya fazladan virgül olabilir)",
+                        "expected a value (empty file or a trailing comma?)"),
+    "Extra data": ("dosya sonunda fazladan veri var", "extra data after the end of the document"),
+    "Unterminated string starting at": ("kapanmamış metin (tırnak eksik)", "unterminated string (missing quote)"),
+    "Invalid control character at": ("metin içinde geçersiz karakter", "invalid control character inside a string"),
     "Invalid \\escape": (
-        "geçersiz kaçış karakteri — Windows yollarında '\\' yerine '/' veya '\\\\' kullanın"
+        "geçersiz kaçış karakteri — Windows yollarında '\\' yerine '/' veya '\\\\' kullanın",
+        "invalid escape — in Windows paths use '/' or '\\\\' instead of '\\'",
     ),
-    "Invalid \\uXXXX escape": "geçersiz \\u kaçış dizisi",
+    "Invalid \\uXXXX escape": ("geçersiz \\u kaçış dizisi", "invalid \\u escape sequence"),
 }
 
 
 def _tr_json_error(exc: json.JSONDecodeError) -> str:
     msg = exc.msg
-    for en, tr in _JSON_MSG_TR.items():
-        if msg.startswith(en):
-            msg = tr
+    for key, (tr, en) in _JSON_MSGS.items():
+        if msg.startswith(key):
+            msg = _(tr, en)
             break
-    return f"satır {exc.lineno}, sütun {exc.colno}: {msg}"
+    return _("satır {l}, sütun {c}: {m}", "line {l}, column {c}: {m}", l=exc.lineno, c=exc.colno, m=msg)
 
 
 @dataclass
@@ -114,15 +119,15 @@ class ConfigManager:
         try:
             text = path.read_text(encoding="utf-8-sig")
         except FileNotFoundError:
-            return None, f"{path.name} bulunamadı"
+            return None, _("{f} bulunamadı", "{f} not found", f=path.name)
         except OSError as exc:
-            return None, f"{path.name} okunamadı: {exc.strerror or exc}"
+            return None, _("{f} okunamadı: {e}", "{f} could not be read: {e}", f=path.name, e=exc.strerror or exc)
         if not text.strip():
-            return None, f"{path.name} boş"
+            return None, _("{f} boş", "{f} is empty", f=path.name)
         try:
             return json.loads(text), None
         except json.JSONDecodeError as exc:
-            return None, f"{path.name} geçerli JSON değil — {_tr_json_error(exc)}"
+            return None, _("{f} geçerli JSON değil — {e}", "{f} is not valid JSON — {e}", f=path.name, e=_tr_json_error(exc))
 
     def _root_errors(self, data: Any, name: str) -> list[str]:
         return [f"{name}: {e}" for e in validate(data, APPS_ROOT_SCHEMA)]
@@ -137,7 +142,8 @@ class ConfigManager:
         if not self.apps_path.exists() and self.example_path.exists():
             shutil.copy2(self.example_path, self.apps_path)
             result.warnings.append(
-                "config/apps.json bulunamadı; örnek yapılandırmadan (apps.example.json) yeni bir dosya oluşturuldu."
+                _("config/apps.json bulunamadı; örnek yapılandırmadan (apps.example.json) yeni bir dosya oluşturuldu.",
+                  "config/apps.json not found; created a new one from the example configuration (apps.example.json).")
             )
 
         data, err = self._read_json(self.apps_path)
@@ -147,7 +153,7 @@ class ConfigManager:
                 err = "; ".join(root_errs)
 
         if err is not None:
-            result.errors.append(f"Yapılandırma hatası: {err}")
+            result.errors.append(_("Yapılandırma hatası: {e}", "Configuration error: {e}", e=err))
             for source, path in (("backup", self.backup_path), ("example", self.example_path)):
                 fb, fb_err = self._read_json(path)
                 if fb_err is None and not self._root_errors(fb, path.name):
@@ -159,14 +165,13 @@ class ConfigManager:
                 result.source = "empty"
             result.read_only = True
             label = {
-                "backup": "son sağlam yedek (apps.json.bak)",
-                "example": "örnek yapılandırma (apps.example.json)",
-                "empty": "boş yapılandırma",
+                "backup": _("son sağlam yedek (apps.json.bak)", "the last good backup (apps.json.bak)"),
+                "example": _("örnek yapılandırma (apps.example.json)", "the example configuration (apps.example.json)"),
+                "empty": _("boş yapılandırma", "an empty configuration"),
             }[result.source]
-            result.warnings.append(
-                f"Geçici olarak {label} kullanılıyor. apps.json düzeltilene kadar "
-                "değişiklikler (favori vb.) kaydedilmeyecek."
-            )
+            result.warnings.append(_(
+                "Geçici olarak {l} kullanılıyor. apps.json düzeltilene kadar değişiklikler (favori vb.) kaydedilmeyecek.",
+                "Temporarily using {l}. Changes (favorites etc.) will not be saved until apps.json is fixed.", l=label))
 
         items, item_errors = self._parse_items(data)
         result.items = items
@@ -191,10 +196,11 @@ class ConfigManager:
             errs = validate(raw, ITEM_SCHEMA, f"items[{idx}]")
             if errs:
                 details = "\n    • ".join(str(e) for e in errs)
-                errors.append(f"Öğe {label} atlandı:\n    • {details}")
+                errors.append(_("Öğe {l} atlandı:\n    • {d}", "Item {l} skipped:\n    • {d}", l=label, d=details))
                 continue
             if raw["id"] in seen:
-                errors.append(f"Öğe {label} atlandı: '{raw['id']}' kimliği birden fazla kez kullanılmış.")
+                errors.append(_("Öğe {l} atlandı: '{i}' kimliği birden fazla kez kullanılmış.",
+                                "Item {l} skipped: id '{i}' is used more than once.", l=label, i=raw["id"]))
                 continue
             seen.add(raw["id"])
             items.append(AppItem.from_dict(raw))
@@ -220,9 +226,10 @@ class ConfigManager:
         with self._lock:
             if self._read_only or self._raw_apps is None:
                 raise ConfigError(
-                    "Yapılandırma kaydedilemedi",
-                    "apps.json şu anda hatalı; launcher yedekten çalışıyor.",
-                    "Önce apps.json'daki hatayı düzeltin.",
+                    _("Yapılandırma kaydedilemedi", "Configuration could not be saved"),
+                    _("apps.json şu anda hatalı; launcher yedekten çalışıyor.",
+                      "apps.json currently has errors; the launcher is running from a backup."),
+                    _("Önce apps.json'daki hatayı düzeltin.", "Fix the error in apps.json first."),
                     code="read_only",
                 )
             for raw in self._raw_apps.get("items", []):
@@ -230,11 +237,13 @@ class ConfigManager:
                     raw["favorite"] = value
                     break
             else:
-                raise ConfigError("Öğe bulunamadı", f"'{item_id}' apps.json içinde yok.")
+                raise ConfigError(_("Öğe bulunamadı", "Item not found"),
+                                  _("'{i}' apps.json içinde yok.", "'{i}' is not in apps.json.", i=item_id))
             try:
                 atomic_write_json(self.apps_path, self._raw_apps)
             except OSError as exc:
-                raise ConfigError("apps.json yazılamadı", str(exc), code="write_failed") from exc
+                raise ConfigError(_("apps.json yazılamadı", "Could not write apps.json"), str(exc),
+                                  code="write_failed") from exc
 
     def find_item_line(self, item_id: str) -> int:
         """Öğenin apps.json'daki satır numarası (düzenleyicide doğrudan açmak için)."""
@@ -256,21 +265,34 @@ class ConfigManager:
                 atomic_write_json(self.settings_path, DEFAULT_SETTINGS)
             except OSError:
                 pass
-            return Settings.from_dict(DEFAULT_SETTINGS), [
-                "settings.json bulunamadı; varsayılan ayarlarla oluşturuldu."
-            ]
+            return Settings.from_dict(DEFAULT_SETTINGS), []
         data, err = self._read_json(self.settings_path)
         if err is not None:
             return Settings.from_dict(DEFAULT_SETTINGS), [
-                f"Ayar hatası: {err}. Varsayılan ayarlar kullanılıyor."
+                _("Ayar hatası: {e}. Varsayılan ayarlar kullanılıyor.", "Settings error: {e}. Using default settings.", e=err)
             ]
         schema_errs = validate(data, SETTINGS_SCHEMA)
         if schema_errs:
             errors.extend(f"settings.json: {e}" for e in schema_errs)
             data = self._drop_bad_settings(data, schema_errs)
-            errors.append("Hatalı ayarlar yok sayıldı; yerlerine varsayılan değerler kullanılıyor.")
+            errors.append(_("Hatalı ayarlar yok sayıldı; yerlerine varsayılan değerler kullanılıyor.",
+                            "Invalid settings were ignored; default values are used instead."))
         merged = {**DEFAULT_SETTINGS, **data}
         return Settings.from_dict(merged), errors
+
+    def set_setting(self, key: str, value: Any) -> None:
+        """Tek bir ayarı settings.json'a yazar; diğer anahtarlar ve yorumlar korunur."""
+        data, err = self._read_json(self.settings_path)
+        if err is not None and self.settings_path.exists():
+            raise ConfigError(_("settings.json güncellenemedi", "Could not update settings.json"), err,
+                              _("Önce settings.json'daki hatayı düzeltin.", "Fix the error in settings.json first."))
+        if not isinstance(data, dict):
+            data = dict(DEFAULT_SETTINGS)
+        data[key] = value
+        try:
+            atomic_write_json(self.settings_path, data)
+        except OSError as exc:
+            raise ConfigError(_("settings.json yazılamadı", "Could not write settings.json"), str(exc)) from exc
 
     @staticmethod
     def _drop_bad_settings(data: Any, schema_errs: list) -> dict[str, Any]:

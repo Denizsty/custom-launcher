@@ -15,7 +15,8 @@ import re
 from dataclasses import dataclass
 from typing import Any
 
-from .models import CATEGORIES, OS_OVERRIDES, PROFILE_TYPES
+from ..i18n import _
+from .models import ALL_CATEGORY_NAMES, OS_OVERRIDES, PROFILE_TYPES
 
 _COMMENT = {"^_": {}}  # "_not": "..." gibi yorum alanlarına izin ver
 
@@ -51,7 +52,7 @@ ITEM_SCHEMA: dict[str, Any] = {
         "id": {"type": "string", "pattern": r"^[a-z0-9][a-z0-9_-]*$"},
         "name": {"type": "string", "minLength": 1},
         "description": {"type": "string"},
-        "category": {"enum": list(CATEGORIES)},
+        "category": {"enum": list(ALL_CATEGORY_NAMES)},
         "tags": {"type": "array", "items": {"type": "string", "minLength": 1}},
         "favorite": {"type": "boolean"},
         "os_override": {"enum": list(OS_OVERRIDES)},
@@ -109,6 +110,7 @@ SETTINGS_SCHEMA: dict[str, Any] = {
         "status_refresh_seconds": {"type": "number", "minimum": 1},
         "shell_linux": {"type": "string", "minLength": 1},
         "hide_unsupported": {"type": "boolean"},
+        "language": {"enum": ["auto", "tr", "en"]},
     },
 }
 
@@ -119,18 +121,23 @@ class SchemaError:
     message: str
 
     def __str__(self) -> str:
-        return f"{self.path or '(kök)'}: {self.message}"
+        return f"{self.path or _('(kök)', '(root)')}: {self.message}"
 
 
 _TYPE_NAMES = {
-    "object": "nesne ({…})",
-    "array": "liste ([…])",
-    "string": "metin",
-    "boolean": "true/false",
-    "integer": "tam sayı",
-    "number": "sayı",
-    "null": "null",
+    "object": ("nesne ({…})", "object ({…})"),
+    "array": ("liste ([…])", "list ([…])"),
+    "string": ("metin", "string"),
+    "boolean": ("true/false", "true/false"),
+    "integer": ("tam sayı", "integer"),
+    "number": ("sayı", "number"),
+    "null": ("null", "null"),
 }
+
+
+def _type_name(t: str) -> str:
+    tr, en = _TYPE_NAMES[t]
+    return _(tr, en)
 
 
 def _type_ok(value: Any, t: str) -> bool:
@@ -148,7 +155,7 @@ def _type_ok(value: Any, t: str) -> bool:
 def _type_of(value: Any) -> str:
     for t in ("boolean", "integer", "number", "string", "array", "object", "null"):
         if _type_ok(value, t):
-            return _TYPE_NAMES[t]
+            return _type_name(t)
     return type(value).__name__
 
 
@@ -165,34 +172,38 @@ def validate(value: Any, schema: dict[str, Any], path: str = "") -> list[SchemaE
     if "type" in schema:
         types = schema["type"] if isinstance(schema["type"], list) else [schema["type"]]
         if not any(_type_ok(value, t) for t in types):
-            expected = " veya ".join(_TYPE_NAMES[t] for t in types)
-            return [SchemaError(path, f"tür hatalı: {expected} bekleniyordu, {_type_of(value)} bulundu")]
+            expected = _(" veya ", " or ").join(_type_name(t) for t in types)
+            return [SchemaError(path, _("tür hatalı: {e} bekleniyordu, {f} bulundu",
+                                        "wrong type: expected {e}, got {f}", e=expected, f=_type_of(value)))]
 
     if "enum" in schema and value not in schema["enum"]:
         allowed = ", ".join(repr(v) for v in schema["enum"])
-        errors.append(SchemaError(path, f"geçersiz değer {value!r}; izin verilenler: {allowed}"))
+        errors.append(SchemaError(path, _("geçersiz değer {v!r}; izin verilenler: {a}",
+                                          "invalid value {v!r}; allowed: {a}", v=value, a=allowed)))
 
     if isinstance(value, str):
         if len(value) < schema.get("minLength", 0):
-            errors.append(SchemaError(path, "boş bırakılamaz"))
+            errors.append(SchemaError(path, _("boş bırakılamaz", "must not be empty")))
         if "pattern" in schema and not re.search(schema["pattern"], value):
             errors.append(
                 SchemaError(
                     path,
-                    f"biçim hatalı: {value!r} (yalnızca küçük harf, rakam, '-' ve '_' kullanılabilir)",
+                    _("biçim hatalı: {v!r} (yalnızca küçük harf, rakam, '-' ve '_' kullanılabilir)",
+                      "invalid format: {v!r} (only lowercase letters, digits, '-' and '_' are allowed)", v=value),
                 )
             )
 
     if _type_ok(value, "number"):
         if "minimum" in schema and value < schema["minimum"]:
-            errors.append(SchemaError(path, f"en az {schema['minimum']} olmalı"))
+            errors.append(SchemaError(path, _("en az {m} olmalı", "must be at least {m}", m=schema["minimum"])))
         if "exclusiveMinimum" in schema and value <= schema["exclusiveMinimum"]:
-            errors.append(SchemaError(path, f"{schema['exclusiveMinimum']} değerinden büyük olmalı"))
+            errors.append(SchemaError(path, _("{m} değerinden büyük olmalı", "must be greater than {m}",
+                                              m=schema["exclusiveMinimum"])))
 
     if isinstance(value, dict):
         for key in schema.get("required", []):
             if key not in value:
-                errors.append(SchemaError(path, f"'{key}' alanı zorunlu ama eksik"))
+                errors.append(SchemaError(path, _("'{k}' alanı zorunlu ama eksik", "required field '{k}' is missing", k=key)))
         props = schema.get("properties", {})
         patterns = schema.get("patternProperties", {})
         additional = schema.get("additionalProperties", True)
@@ -215,11 +226,13 @@ def validate(value: Any, schema: dict[str, Any], path: str = "") -> list[SchemaE
             errors.append(
                 SchemaError(
                     path,
-                    f"bilinmeyen alan(lar): {', '.join(unknown)} (yazım hatası olabilir; geçerli alanlar: {known})",
+                    _("bilinmeyen alan(lar): {u} (yazım hatası olabilir; geçerli alanlar: {k})",
+                      "unknown field(s): {u} (possibly a typo; valid fields: {k})", u=", ".join(unknown), k=known),
                 )
             )
         if len([k for k in value if not k.startswith("_")]) < schema.get("minProperties", 0):
-            errors.append(SchemaError(path, "en az bir profil (linux veya windows) tanımlanmalı"))
+            errors.append(SchemaError(path, _("en az bir profil (linux veya windows) tanımlanmalı",
+                                              "at least one profile (linux or windows) is required")))
 
     if isinstance(value, list) and "items" in schema:
         for i, sub in enumerate(value):

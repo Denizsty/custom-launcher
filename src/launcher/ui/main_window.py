@@ -3,12 +3,13 @@
 from __future__ import annotations
 
 import hashlib
+import sys
 import logging
 import os
 import unicodedata
 from pathlib import Path
 
-from PySide6.QtCore import QFileSystemWatcher, Qt, QTimer
+from PySide6.QtCore import QFileSystemWatcher, QProcess, Qt, QTimer
 from PySide6.QtGui import QCloseEvent, QIcon, QKeySequence, QShortcut
 from PySide6.QtWidgets import (
     QCheckBox,
@@ -19,7 +20,9 @@ from PySide6.QtWidgets import (
     QLineEdit,
     QListWidget,
     QListWidgetItem,
+    QApplication,
     QMainWindow,
+    QMenu,
     QMessageBox,
     QPushButton,
     QScrollArea,
@@ -29,10 +32,11 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from .. import strings_tr as T
+from .. import strings as T
+from ..i18n import LANGUAGE_NAMES, LANGUAGES, get_language, set_language
 from ..context import AppContext
 from ..core.errors import LauncherError
-from ..core.models import CATEGORIES, CATEGORY_ICONS, OS_LABELS, Status
+from ..core.models import CATEGORIES, CATEGORY_ICONS, OS_LABELS, Status, category_label
 from ..core.platform import mount_command, open_in_editor, open_path
 from ..core.runner import SYSTEM_LOG_ID
 from .bridge import RunnerBridge
@@ -43,14 +47,11 @@ from .log_panel import LogPanel
 
 log = logging.getLogger("launcher.ui")
 
-_STATUS_HINTS = {
-    Status.MISSING: "Yolu apps.json'da düzeltin veya dosyanın gerçekten var olduğundan emin olun.",
-    Status.UNMOUNTED: (
-        "Diğer işletim sisteminin diskini bağlayın (dosya yöneticisinde sürücüye tıklamak yeterli) "
-        "veya karttaki '⏏ Sürücüyü Bağla' butonunu kullanın."
-    ),
-    Status.NO_PROFILE: "apps.json'da bu öğeye aktif işletim sistemi için bir profil ekleyin.",
-    Status.ERROR: "apps.json'daki ilgili alanları kontrol edin.",
+_STATUS_HINTS = {  # strings modülündeki anahtarlar (aktif dilde çözülür)
+    Status.MISSING: "HINT_MISSING",
+    Status.UNMOUNTED: "HINT_UNMOUNTED",
+    Status.NO_PROFILE: "HINT_NO_PROFILE",
+    Status.ERROR: "HINT_ERROR",
 }
 
 
@@ -93,7 +94,7 @@ class MainWindow(QMainWindow):
         self.watcher.fileChanged.connect(lambda _p: self.reload_debounce.start())
         self.watcher.directoryChanged.connect(lambda _p: self.reload_debounce.start())
 
-        self._log_system(f"Launcher başlatıldı. Aktif işletim sistemi: {OS_LABELS[self.ctx.os_name]}.")
+        self._log_system(T.MSG_STARTED.format(o=OS_LABELS[self.ctx.os_name]))
 
     # ================================================================== #
     # Arayüz kurulumu
@@ -122,9 +123,10 @@ class MainWindow(QMainWindow):
         self.subtitle.setObjectName("AppSubtitle")
         title_box.addWidget(title)
         title_box.addWidget(self.subtitle)
-        self.os_badge = QLabel(f"{'🐧' if self.ctx.os_name == 'linux' else '🪟'} {OS_LABELS[self.ctx.os_name]} profili")
+        self.os_badge = QLabel(f"{'🐧' if self.ctx.os_name == 'linux' else '🪟'} "
+                               + T.OS_PROFILE.format(o=OS_LABELS[self.ctx.os_name]))
         self.os_badge.setObjectName("OsBadge")
-        self.os_badge.setToolTip("Kartlar bu işletim sisteminin profiliyle çalıştırılır (os_override ile değiştirilebilir).")
+        self.os_badge.setToolTip(T.OS_PROFILE_TIP)
         self.search = QLineEdit()
         self.search.setPlaceholderText(T.SEARCH_PLACEHOLDER)
         self.search.setClearButtonEnabled(True)
@@ -152,6 +154,18 @@ class MainWindow(QMainWindow):
         self.log_toggle.setText(T.LOG_TOGGLE)
         self.log_toggle.setCheckable(True)
         self.log_toggle.setChecked(True)
+        # Dil seçici: seçim settings.json'a yazılır ve launcher yeniden başlatılır
+        self.lang_btn = QToolButton()
+        self.lang_btn.setText(f"🌐 {get_language().upper()}")
+        self.lang_btn.setToolTip(T.LANG_TIP)
+        self.lang_btn.setPopupMode(QToolButton.ToolButtonPopupMode.InstantPopup)
+        lang_menu = QMenu(self.lang_btn)
+        for code in LANGUAGES:
+            act = lang_menu.addAction(LANGUAGE_NAMES[code])
+            act.setCheckable(True)
+            act.setChecked(code == get_language())
+            act.triggered.connect(lambda _c=False, c=code: self._change_language(c))
+        self.lang_btn.setMenu(lang_menu)
         h.addWidget(logo)
         h.addLayout(title_box)
         h.addSpacing(10)
@@ -166,6 +180,7 @@ class MainWindow(QMainWindow):
         h.addWidget(self.cfg_btn)
         h.addWidget(self.settings_btn)
         h.addWidget(self.log_toggle)
+        h.addWidget(self.lang_btn)
         outer.addWidget(header)
 
         # --- Dry-run ve hata şeritleri ---
@@ -350,7 +365,7 @@ class MainWindow(QMainWindow):
         self.cat_list.addItem(all_item)
         selected = all_item
         for cat in CATEGORIES:
-            li = QListWidgetItem(f"{CATEGORY_ICONS[cat]}  {cat}  ({counts[cat]})")
+            li = QListWidgetItem(f"{CATEGORY_ICONS[cat]}  {category_label(cat)}  ({counts[cat]})")
             li.setData(Qt.ItemDataRole.UserRole, cat)
             self.cat_list.addItem(li)
             if cat == self.category_filter:
@@ -412,19 +427,16 @@ class MainWindow(QMainWindow):
         self.flow.invalidate()
         self.card_area.updateGeometry()
         if self.fav_btn.isChecked():
-            title = "★ Favoriler"
+            title = T.FAVORITES_TITLE
         elif self.category_filter:
-            title = f"{CATEGORY_ICONS[self.category_filter]}  {self.category_filter}"
+            title = f"{CATEGORY_ICONS[self.category_filter]}  {category_label(self.category_filter)}"
         else:
             title = T.ALL
         if self.tag_filter:
             title += "  ·  " + ", ".join(f"#{t}" for t in sorted(self.tag_filter, key=fold))
         self.section_title.setText(title)
-        self.section_count.setText(f"{visible} öğe" + (f"  ·  “{self.search.text()}”" if words else ""))
-        self.subtitle.setText(
-            f"{len(self.ctx.items)} öğe · {sum(1 for i in self.ctx.items if i.favorite)} favori · "
-            f"{len(self.ctx.runner.running_ids())} çalışıyor"
-        )
+        self.section_count.setText(T.ITEMS_COUNT.format(n=visible) + (f"  ·  “{self.search.text()}”" if words else ""))
+        self._update_subtitle()
         n_hidden = sum(1 for i in self.ctx.items if not self._supported(i))
         self.hidden_btn.setVisible(n_hidden > 0)
         self.hidden_btn.setText((T.HIDDEN_BTN_SHOWN if self.hidden_btn.isChecked() else T.HIDDEN_BTN).format(n=n_hidden))
@@ -435,6 +447,13 @@ class MainWindow(QMainWindow):
             self.empty_label.setText(T.NO_RESULTS)
         self.empty_label.setVisible(visible == 0)
         self.scroll.setVisible(visible > 0)
+
+    def _update_subtitle(self) -> None:
+        self.subtitle.setText(T.SUBTITLE.format(
+            n=len(self.ctx.items),
+            f=sum(1 for i in self.ctx.items if i.favorite),
+            r=len(self.ctx.runner.running_ids()),
+        ))
 
     def _refresh_recent(self) -> None:
         while self.recent_layout.count():
@@ -454,7 +473,7 @@ class MainWindow(QMainWindow):
             btn.setObjectName("RecentChip")
             btn.setCursor(Qt.CursorShape.PointingHandCursor)
             stats = self.ctx.history.get(item_id)
-            btn.setToolTip(f"{stats.count} kez çalıştırıldı — tıklayınca başlatır")
+            btn.setToolTip(T.RECENT_TIP.format(n=stats.count))
             btn.clicked.connect(lambda _=False, i=item_id: self.request_start(i))
             self.recent_layout.addWidget(btn)
         self.recent_layout.addStretch(1)
@@ -486,10 +505,10 @@ class MainWindow(QMainWindow):
         for lbl, ds in zip(self.drive_labels, self.ctx.drive_statuses()):
             if not ds.mounted:
                 lbl.setObjectName("DriveBad")
-                lbl.setText(f"⏏ {ds.spec.display}: bağlı değil")
+                lbl.setText(T.DRIVE_NOT_MOUNTED.format(d=ds.spec.display))
             elif ds.read_only:
                 lbl.setObjectName("DriveWarn")
-                lbl.setText(f"● {ds.spec.display}: salt-okunur")
+                lbl.setText(T.DRIVE_READ_ONLY.format(d=ds.spec.display))
             else:
                 lbl.setObjectName("DriveOk")
                 lbl.setText(f"● {ds.spec.display}")
@@ -505,7 +524,7 @@ class MainWindow(QMainWindow):
         if item is None:
             return
         if self.ctx.runner.is_running(item_id):
-            self.statusBar().showMessage(f"{item.name} zaten çalışıyor.", 4000)
+            self.statusBar().showMessage(T.MSG_ALREADY_RUNNING.format(n=item.name), 4000)
             return
         check = self.ctx.check(item)
         try:
@@ -515,23 +534,23 @@ class MainWindow(QMainWindow):
             return
 
         if self.dry_run or force_preview:
-            note = "" if check.ok else f"Şu an başlatılamaz — {check.status.label}: {check.message}"
+            note = "" if check.ok else T.DLG_NOT_STARTABLE_NOTE.format(s=check.status.label, m=check.message)
             dlg = PlanDialog(self, plan, allow_run=not self.dry_run and check.ok, note=note)
-            self.log_panel.append(item_id, "info", "👁 Dry-run önizlemesi gösterildi (hiçbir şey çalıştırılmadı).")
+            self.log_panel.append(item_id, "info", T.MSG_PREVIEW_SHOWN)
             if dlg.exec() != QDialog.DialogCode.Accepted:
                 return
         elif not check.ok:
             box = show_error(self, item.name, LauncherError(
                 T.DLG_CANNOT_START.format(name=item.name),
-                f"Durum: {check.status.label}\n{check.message}",
-                _STATUS_HINTS.get(check.status, ""),
+                T.DLG_STATUS_LINE.format(s=check.status.label, m=check.message),
+                getattr(T, _STATUS_HINTS[check.status]) if check.status in _STATUS_HINTS else "",
                 code=check.status.value,
             ))
             self._maybe_show_log(box, item_id)
             return
 
         if plan.findings and self.ctx.settings.confirm_dangerous and not confirm_dangerous(self, plan):
-            self.log_panel.append(item_id, "info", "Tehlikeli komut onayı verilmedi; başlatma iptal edildi.")
+            self.log_panel.append(item_id, "info", T.MSG_DANGER_DECLINED)
             return
         for w in plan.warnings:
             self.log_panel.append(item_id, "error", f"⚠ {w}")
@@ -544,7 +563,7 @@ class MainWindow(QMainWindow):
 
     def request_stop(self, item_id: str) -> None:
         if self.ctx.runner.stop(item_id):
-            self.statusBar().showMessage(f"{self.ctx.items_by_id[item_id].name} durduruluyor…", 4000)
+            self.statusBar().showMessage(T.MSG_STOPPING.format(n=self.ctx.items_by_id[item_id].name), 4000)
 
     def request_mount(self, item_id: str) -> None:
         item = self.ctx.items_by_id.get(item_id)
@@ -555,7 +574,7 @@ class MainWindow(QMainWindow):
         argv = mount_command(spec, self.ctx.os_name) if spec else None
         if spec is None or argv is None:
             QMessageBox.information(self, T.DLG_MOUNT_TITLE,
-                                    "Bu sürücü otomatik bağlanamıyor. Dosya yöneticisinden bağlayın.")
+                                    T.DLG_MOUNT_MANUAL)
             return
         answer = QMessageBox.question(
             self, T.DLG_MOUNT_TITLE,
@@ -575,13 +594,12 @@ class MainWindow(QMainWindow):
         spec = self.ctx.settings.drives.get(name)
         label = spec.display if spec else name
         if rc == 0:
-            self.statusBar().showMessage(f"{label} bağlandı.", 6000)
+            self.statusBar().showMessage(T.MSG_MOUNTED.format(d=label), 6000)
         else:
             show_error(self, label, LauncherError(
-                "Sürücü bağlanamadı",
-                text or f"udisksctl çıkış kodu {rc}",
-                "NTFS bölümü Windows hızlı başlatma/hazırda bekletme nedeniyle kilitli olabilir: "
-                "Windows'u tamamen kapatın veya Windows'ta 'powercfg /h off' çalıştırın.",
+                T.DLG_MOUNT_FAILED,
+                text or f"udisksctl exit code {rc}",
+                T.DLG_MOUNT_FAILED_HINT,
                 code="mount_failed",
             ))
         self._refresh_statuses()
@@ -624,35 +642,54 @@ class MainWindow(QMainWindow):
         if folder:
             self._safe_open(folder)
         else:
-            self.statusBar().showMessage("Bu öğe için açılabilecek bir klasör bulunamadı.", 5000)
+            self.statusBar().showMessage(T.MSG_NO_FOLDER, 5000)
 
     def _open_config(self, item_id: str | None) -> None:
         line = self.ctx.config.find_item_line(item_id) if item_id else 1
         try:
             how = open_in_editor(self.ctx.config.apps_path, line, self.ctx.settings.editor, self.ctx.os_name)
-            self._log_system(f"apps.json açıldı ({how}), satır {line}. Kaydettiğinizde otomatik yeniden yüklenir.")
+            self._log_system(T.MSG_CONFIG_OPENED.format(h=how, l=line))
         except OSError as exc:
-            show_error(self, "apps.json", LauncherError("Düzenleyici açılamadı", str(exc),
-                                                        "settings.json'daki 'editor' ayarını kontrol edin."))
+            show_error(self, "apps.json", LauncherError(T.DLG_EDITOR_FAIL, str(exc), T.DLG_EDITOR_HINT))
 
     def _open_settings(self) -> None:
         try:
             open_in_editor(self.ctx.config.settings_path, 1, self.ctx.settings.editor, self.ctx.os_name)
         except OSError as exc:
-            show_error(self, "settings.json", LauncherError("Düzenleyici açılamadı", str(exc)))
+            show_error(self, "settings.json", LauncherError(T.DLG_EDITOR_FAIL, str(exc)))
 
     def _safe_open(self, path: str) -> None:
         try:
             open_path(path, self.ctx.os_name)
         except OSError as exc:
-            self.statusBar().showMessage(f"Açılamadı: {path} ({exc})", 6000)
+            self.statusBar().showMessage(T.MSG_OPEN_FAILED.format(p=path, e=exc), 6000)
+
+    def _change_language(self, code: str) -> None:
+        if code == get_language():
+            return
+        try:
+            self.ctx.config.set_setting("language", code)
+        except LauncherError as err:
+            show_error(self, "settings.json", err)
+            return
+        self._config_hash = self._hash_config()
+        set_language(code)  # yeniden başlatma onayı penceresi de yeni dilde çıksın
+        self.statusBar().showMessage(T.LANG_RESTART, 3000)
+        if not self.close():  # çalışan uygulama varsa kullanıcı iptal edebilir
+            return
+        args = [a for a in sys.argv[1:] if not a.startswith("--lang")]
+        if getattr(sys, "frozen", False):
+            QProcess.startDetached(sys.executable, args)
+        else:
+            QProcess.startDetached(sys.executable, [sys.argv[0], *args])
+        QApplication.quit()
 
     def _set_dry_run(self, on: bool) -> None:
         self.dry_run = on
         self.dry_banner.setVisible(on)
         for card in self.cards.values():
             card.set_dry_run(on)
-        self._log_system("Dry-run modu " + ("AÇIK: hiçbir şey çalıştırılmayacak." if on else "kapalı."))
+        self._log_system(T.MSG_DRY_ON if on else T.MSG_DRY_OFF)
 
     # ================================================================== #
     # Süreç motoru sinyalleri
@@ -676,11 +713,8 @@ class MainWindow(QMainWindow):
             self._refresh_recent()
         name = self.ctx.items_by_id[item_id].name if item_id in self.ctx.items_by_id else item_id
         if message:
-            self.statusBar().showMessage(f"{name}: {status.label} — {message}", 6000)
-        self.subtitle.setText(
-            f"{len(self.ctx.items)} öğe · {sum(1 for i in self.ctx.items if i.favorite)} favori · "
-            f"{len(self.ctx.runner.running_ids())} çalışıyor"
-        )
+            self.statusBar().showMessage(T.STATUS_LINE.format(n=name, s=status.label, m=message), 6000)
+        self._update_subtitle()
 
     def _on_error(self, item_id: str, err: LauncherError) -> None:
         name = self.ctx.items_by_id[item_id].name if item_id in self.ctx.items_by_id else item_id
@@ -724,7 +758,7 @@ class MainWindow(QMainWindow):
         new_hash = self._hash_config()
         if new_hash == self._config_hash:
             return
-        self._log_system("Yapılandırma dosyası değişti, yeniden yükleniyor…")
+        self._log_system(T.MSG_CONFIG_CHANGED)
         self.reload_config()
 
     def reload_config(self) -> None:
@@ -749,7 +783,7 @@ class MainWindow(QMainWindow):
             first = " ".join(line.strip() for line in src[:2])
             if len(first) > 220:
                 first = first[:217] + "…"
-            more = f" (+{len(errors) + len(warnings) - 1} sorun daha)" if len(errors) + len(warnings) > 1 else ""
+            more = T.ALERT_MORE.format(n=len(errors) + len(warnings) - 1) if len(errors) + len(warnings) > 1 else ""
             self.alert_label.setText(f"⚠ {first}{more}")
             self.alert_bar.show()
         elif warnings:
@@ -779,7 +813,7 @@ class MainWindow(QMainWindow):
         box.setIcon(QMessageBox.Icon.Question)
         box.setWindowTitle(T.DLG_QUIT_TITLE)
         box.setText(T.DLG_QUIT_TEXT.format(n=len(running), names=names))
-        box.setInformativeText("Açık bırakılan uygulamaların çıktısı data/logs/ altına yazılmaya devam eder.")
+        box.setInformativeText(T.DLG_QUIT_INFO)
         stop = box.addButton(T.DLG_QUIT_STOP, QMessageBox.ButtonRole.DestructiveRole)
         leave = box.addButton(T.DLG_QUIT_LEAVE, QMessageBox.ButtonRole.AcceptRole)
         cancel = box.addButton(T.DLG_CANCEL, QMessageBox.ButtonRole.RejectRole)

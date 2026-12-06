@@ -16,7 +16,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from .. import strings_tr as T
+from .. import strings as T
 from ..core.errors import LauncherError
 from ..core.runner import LaunchPlan
 
@@ -34,7 +34,7 @@ def confirm_dangerous(parent: QWidget, plan: LaunchPlan) -> bool:
     box.setWindowTitle(T.DLG_DANGER_TITLE)
     reasons = "".join(f"<li>{html.escape(f.reason)}</li>" for f in plan.findings)
     box.setText(T.DLG_DANGER_TEXT.format(name=html.escape(plan.item_name)) + f"<ul>{reasons}</ul>")
-    box.setInformativeText("Komutların tam listesi için 'Ayrıntıları Göster'e tıklayın.")
+    box.setInformativeText(T.DLG_DANGER_INFO)
     box.setDetailedText(plan.describe())
     run = box.addButton(T.DLG_DANGER_RUN, QMessageBox.ButtonRole.DestructiveRole)
     cancel = box.addButton(T.DLG_CANCEL, QMessageBox.ButtonRole.RejectRole)
@@ -52,7 +52,7 @@ class PlanDialog(QDialog):
         self.resize(760, 440)
         layout = QVBoxLayout(self)
         head = QLabel(
-            "<b>Dry-run önizlemesi</b> — aşağıdaki adımlar <u>çalıştırılmadı</u>."
+            T.DLG_PREVIEW_HEAD
             + (f"<br><span style='color:#ff9f43'>{html.escape(note)}</span>" if note else "")
         )
         head.setWordWrap(True)
@@ -85,7 +85,7 @@ def show_error(parent: QWidget, item_name: str, err: LauncherError, modal: bool 
     box.setText(f"<b>{html.escape(err.title)}</b>")
     info = html.escape(err.detail).replace("\n", "<br>")
     if err.hint:
-        info += f"<br><br><b>Öneri:</b> {html.escape(err.hint)}"
+        info += f"<br><br><b>{T.DLG_HINT}</b> {html.escape(err.hint)}"
     box.setInformativeText(info)
     log_btn = box.addButton(T.DLG_SHOW_LOG, QMessageBox.ButtonRole.ActionRole)
     box.addButton(T.DLG_CLOSE, QMessageBox.ButtonRole.RejectRole)
@@ -105,14 +105,14 @@ def show_messages(parent: QWidget, title: str, errors: list[str], warnings: list
     layout = QVBoxLayout(dlg)
     lines: list[str] = []
     if errors:
-        lines.append("HATALAR")
+        lines.append(T.DLG_ERRORS)
         lines.extend(f"✘ {e}" for e in errors)
     if warnings:
         if lines:
             lines.append("")
-        lines.append("UYARILAR")
+        lines.append(T.DLG_WARNINGS)
         lines.extend(f"⚠ {w}" for w in warnings)
-    text = QPlainTextEdit("\n".join(lines) or "Sorun yok.")
+    text = QPlainTextEdit("\n".join(lines) or T.DLG_NO_PROBLEMS)
     text.setReadOnly(True)
     text.setFont(_mono())
     layout.addWidget(text, 1)

@@ -6,7 +6,22 @@ from dataclasses import dataclass, field
 from enum import Enum
 from typing import Any
 
+from ..i18n import _
+
 CATEGORIES = ("Oyun", "Araç", "Proje", "Sunucu", "Script", "Web")
+# apps.json'da İngilizce kategori adları da kabul edilir; içeride Türkçe karşılığına çevrilir.
+CATEGORY_EN = {"Oyun": "Game", "Araç": "Tool", "Proje": "Project", "Sunucu": "Server", "Script": "Script", "Web": "Web"}
+CATEGORY_ALIASES = {en: tr for tr, en in CATEGORY_EN.items()}
+ALL_CATEGORY_NAMES = (*CATEGORIES, *(c for c in CATEGORY_ALIASES if c not in CATEGORIES))
+
+
+def normalize_category(name: str) -> str:
+    return CATEGORY_ALIASES.get(name, name)
+
+
+def category_label(name: str) -> str:
+    """Kategorinin aktif dildeki görünen adı."""
+    return _(name, CATEGORY_EN.get(name, name))
 PROFILE_TYPES = ("executable", "command", "url", "script")
 OS_NAMES = ("linux", "windows")
 OS_OVERRIDES = ("auto", *OS_NAMES)
@@ -36,17 +51,18 @@ class Status(str, Enum):
 
     @property
     def label(self) -> str:
-        return STATUS_LABELS[self]
+        tr, en = STATUS_LABELS[self]
+        return _(tr, en)
 
 
 STATUS_LABELS = {
-    Status.READY: "Hazır",
-    Status.STARTING: "Başlatılıyor…",
-    Status.RUNNING: "Çalışıyor",
-    Status.MISSING: "Yol Bulunamadı",
-    Status.UNMOUNTED: "Sürücü Bağlı Değil",
-    Status.NO_PROFILE: "Profil Yok",
-    Status.ERROR: "Hata",
+    Status.READY: ("Hazır", "Ready"),
+    Status.STARTING: ("Başlatılıyor…", "Starting…"),
+    Status.RUNNING: ("Çalışıyor", "Running"),
+    Status.MISSING: ("Yol Bulunamadı", "Path Not Found"),
+    Status.UNMOUNTED: ("Sürücü Bağlı Değil", "Drive Not Mounted"),
+    Status.NO_PROFILE: ("Profil Yok", "No Profile"),
+    Status.ERROR: ("Hata", "Error"),
 }
 
 
@@ -102,7 +118,7 @@ class AppItem:
         return cls(
             id=data["id"],
             name=data["name"],
-            category=data["category"],
+            category=normalize_category(data["category"]),
             description=data.get("description", ""),
             tags=list(data.get("tags") or []),
             favorite=bool(data.get("favorite", False)),
@@ -156,6 +172,7 @@ class Settings:
     status_refresh_seconds: float = 5.0
     shell_linux: str = "/bin/bash"
     hide_unsupported: bool = True  # aktif OS için profili olmayan kartları gizle
+    language: str = "auto"         # auto | tr | en
 
     @classmethod
     def from_dict(cls, data: dict[str, Any]) -> "Settings":
@@ -185,4 +202,5 @@ class Settings:
             ),
             shell_linux=data.get("shell_linux", defaults.shell_linux) or "/bin/bash",
             hide_unsupported=bool(data.get("hide_unsupported", defaults.hide_unsupported)),
+            language=data.get("language", defaults.language) or "auto",
         )

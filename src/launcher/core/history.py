@@ -9,6 +9,7 @@ from dataclasses import asdict, dataclass
 from datetime import datetime
 from pathlib import Path
 
+from ..i18n import _
 from .config import atomic_write_json
 
 
@@ -58,7 +59,8 @@ class History:
                 self.path.rename(bad)
             except OSError:
                 pass
-            self.load_warning = f"Kullanım geçmişi okunamadı ({exc}); {bad.name} olarak saklandı."
+            self.load_warning = _("Kullanım geçmişi okunamadı ({e}); {b} olarak saklandı.",
+                                  "Usage history could not be read ({e}); saved as {b}.", e=exc, b=bad.name)
             self._stats = {}
 
     def _save(self) -> None:

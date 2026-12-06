@@ -53,10 +53,16 @@ def bootstrap(root: Path) -> list[str]:
     (root / "data" / "logs").mkdir(parents=True, exist_ok=True)
     if root == APP_DIR:
         return notes
+    from .i18n import _, get_language
+
     for name in ("apps", "settings"):
         target = root / "config" / f"{name}.json"
-        source = APP_DIR / "config" / f"{name}.example.json"
-        if not target.exists() and source.exists():
+        # Aktif dil İngilizceyse önce İngilizce örnek (apps.example.en.json) kullanılır.
+        candidates = [APP_DIR / "config" / f"{name}.example.{get_language()}.json",
+                      APP_DIR / "config" / f"{name}.example.json"]
+        source = next((c for c in candidates if c.exists()), None)
+        if not target.exists() and source is not None:
             shutil.copy2(source, target)
-            notes.append(f"İlk çalıştırma: örnek {name}.json oluşturuldu → {target}")
+            notes.append(_("İlk çalıştırma: örnek {n}.json oluşturuldu → {t}",
+                           "First run: created example {n}.json → {t}", n=name, t=target))
     return notes

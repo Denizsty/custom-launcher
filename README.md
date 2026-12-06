@@ -1,5 +1,7 @@
 # Custom Launcher
 
+🇹🇷 Türkçe · 🇬🇧 [English](README.en.md)
+
 Dual-boot (Linux + Windows) sistemler için karanlık temalı, kart tabanlı uygulama başlatıcı.
 Oyunları, geliştirme ortamlarını, yerel sunucuları, scriptleri ve web araçlarını tek yerden yönetir.
 Her öğe için ayrı `linux` / `windows` profili tanımlanır; açılışta aktif işletim sistemi otomatik algılanır.
@@ -8,7 +10,7 @@ Her öğe için ayrı `linux` / `windows` profili tanımlanır; açılışta akt
 
 - **Arayüz:** Python 3.10+ ve PySide6 (Qt 6). Wayland, X11 ve Windows'ta yerel çalışır.
 - **Çekirdek:** Yalnızca standart kütüphane. Config, süreç motoru ve CLI, PySide6 olmadan da çalışır.
-- **Tamamen Türkçe:** Arayüz, hata mesajları ve yapılandırma doğrulaması.
+- **İki dil:** Türkçe ve İngilizce. Üst çubuktaki 🌐 butonundan, `--lang en` ile ya da `settings.json` → `"language"` ile değiştirilir.
 
 ---
 
@@ -56,6 +58,7 @@ python3 launcher.py
 | `custom-launcher --list` | Öğeleri listeler |
 | `custom-launcher --run steam` | Tek öğeyi terminalden çalıştırır (`--dry-run`, `--yes` ile birlikte kullanılabilir) |
 | `custom-launcher --where` | Yapılandırma dizinini yazdırır |
+| `custom-launcher --lang en` | Arayüz dilini zorlar (`tr` / `en`) |
 
 **Kısayollar:** `Ctrl+F` arama · `Esc` aramayı temizle · `F5` yeniden yükle · `Ctrl+L` log paneli.
 Kartlara sağ tıklayınca şu seçenekler çıkar: Önizle (dry-run), hedef klasörünü aç, favori, log.
@@ -80,7 +83,7 @@ Dosyayı kaydettiğiniz anda launcher yeniden yükler ve doğrular.
   "id": "minecraft",                 // benzersiz; küçük harf, rakam, - ve _
   "name": "Minecraft",
   "description": "Prism Launcher ile",
-  "category": "Oyun",                // Oyun | Araç | Proje | Sunucu | Script | Web
+  "category": "Oyun",                // Oyun | Araç | Proje | Sunucu | Script | Web  (İngilizce adlar da geçerli)
   "tags": ["java", "survival"],
   "favorite": false,
   "os_override": "auto",             // auto | linux | windows → hangi profil kullanılsın
@@ -117,7 +120,7 @@ Dosyayı kaydettiğiniz anda launcher yeniden yükler ve doğrular.
 - JSON içinde Windows yollarında `\` yerine `/` kullanın (`C:/Games/x.exe`). Ters bölü kullanacaksanız `\\` yazın. Tek `\` JSON hatası verir ve launcher bunu Türkçe açıklar.
 - `_` ile başlayan alanlar (`"_not": "..."`) yorum kabul edilir ve yok sayılır.
 - Hatalı bir öğe atlanır, diğerleri yüklenir. Hata şeridindeki **Ayrıntılar** butonu satır ve alan bazında ne yanlış olduğunu gösterir.
-- Launcher, `${LAUNCHER_ITEM_ID}` ve `${LAUNCHER_OS}` ortam değişkenlerini her sürece verir.
+- Launcher, `LAUNCHER_ITEM_ID`, `LAUNCHER_OS` ve `LAUNCHER_LANG` ortam değişkenlerini her sürece verir.
 
 ## 4. Dual-boot disk yollarını yapılandırma
 
@@ -187,6 +190,7 @@ Steam ile başlatılan oyunlarda takip edilen süreç `steam` komutudur, oyunun 
 | `status_refresh_seconds` | `5` | Yol ve sürücü durumlarının yenilenme aralığı |
 | `shell_linux` | `/bin/bash` | `command` türü ve pre/post komutları için kabuk |
 | `hide_unsupported` | `true` | Aktif OS için profili olmayan kartları gizle. Üst çubuktaki "N gizli" butonu geçici olarak gösterir. |
+| `language` | `"auto"` | `auto` (sistem dili), `tr` veya `en` |
 
 ## 8. Klasör yapısı
 
@@ -197,12 +201,13 @@ custom-launcher/
 ├── src/launcher/
 │   ├── core/                Qt'siz çekirdek: models, schema, config, platform, runner, safety, errors, history
 │   ├── ui/                  PySide6: main_window, card, log_panel, dialogs, bridge, flow_layout, theme
-│   ├── main.py              argümanlar, GUI/CLI seçimi
+│   ├── i18n.py              Türkçe / İngilizce metin seçimi
+│   ├── strings.py           arayüz metinleri (iki dil)
+│   ├── main.py              argümanlar, dil, GUI/CLI seçimi
 │   ├── paths.py             program dizini / kullanıcı dizini ayrımı
 │   ├── context.py           GUI ve CLI'nin paylaştığı uygulama bağlamı
-│   ├── cli.py               --check / --list / --run
-│   └── strings_tr.py        arayüz metinleri
-├── config/                  apps.example.json, settings.example.json (kişisel dosyalar git dışında)
+│   └── cli.py               --check / --list / --run
+├── config/                  Türkçe ve İngilizce örnek config'ler (kişisel dosyalar git dışında)
 ├── scripts/                 yerinde kurulum/çalıştırma (sh, ps1, bat) + örnek betikler
 ├── packaging/               PyInstaller tanımı (Windows exe)
 ├── .github/workflows/       testler + her v* etiketinde Windows exe sürümü
@@ -215,7 +220,7 @@ custom-launcher/
 ```bash
 python3 -m unittest discover -s tests -t .
 ```
-Yeni sürüm: `git tag v1.0.1 && git push --tags`. GitHub Actions testleri çalıştırır, Windows'ta `CustomLauncher.exe` üretir ve Releases sayfasına ekler.
+Yeni sürüm: `git tag v1.1.1 && git push --tags`. GitHub Actions testleri çalıştırır, Windows'ta `CustomLauncher.exe` üretir ve Releases sayfasına ekler.
 
 ## Lisans
 

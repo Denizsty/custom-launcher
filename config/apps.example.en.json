@@ -1,0 +1,251 @@
+{
+  "version": 1,
+  "_note": "Example configuration. Add your own programs; field reference: README.en.md → 'Adding a new app'. Fields starting with '_' are comments.",
+  "items": [
+    {
+      "id": "steam",
+      "name": "Steam",
+      "description": "Steam client.",
+      "category": "Game",
+      "tags": [
+        "steam"
+      ],
+      "favorite": true,
+      "profiles": {
+        "linux": {
+          "type": "executable",
+          "target": "steam"
+        },
+        "windows": {
+          "type": "executable",
+          "target": "${SYSTEMDRIVE}/Program Files (x86)/Steam/steam.exe"
+        }
+      }
+    },
+    {
+      "id": "windows-game",
+      "name": "Game on the Windows Drive (example)",
+      "description": "Dual-boot example: ${WIN_C} is defined in settings.json. On Linux it warns you if the drive isn't mounted.",
+      "category": "Game",
+      "tags": [
+        "dual-boot",
+        "example"
+      ],
+      "profiles": {
+        "linux": {
+          "type": "executable",
+          "target": "steam",
+          "args": [
+            "steam://rungameid/730"
+          ],
+          "require_mount": "WIN_C",
+          "check_path": "${WIN_C}/Program Files (x86)/Steam"
+        },
+        "windows": {
+          "type": "executable",
+          "target": "${WIN_C}/Program Files (x86)/Steam/steam.exe",
+          "args": [
+            "-applaunch",
+            "730"
+          ]
+        }
+      }
+    },
+    {
+      "id": "vscode",
+      "name": "VS Code",
+      "description": "Visual Studio Code.",
+      "category": "Project",
+      "tags": [
+        "ide",
+        "development"
+      ],
+      "favorite": true,
+      "profiles": {
+        "linux": {
+          "type": "executable",
+          "target": "code"
+        },
+        "windows": {
+          "type": "executable",
+          "target": "${LOCALAPPDATA}/Programs/Microsoft VS Code/Code.exe"
+        }
+      }
+    },
+    {
+      "id": "discord",
+      "name": "Discord",
+      "description": "Chat.",
+      "category": "Tool",
+      "tags": [
+        "chat"
+      ],
+      "icon": "💬",
+      "profiles": {
+        "linux": {
+          "type": "executable",
+          "target": "discord"
+        },
+        "windows": {
+          "type": "executable",
+          "target": "${LOCALAPPDATA}/Discord/Update.exe",
+          "args": [
+            "--processStart",
+            "Discord.exe"
+          ]
+        }
+      }
+    },
+    {
+      "id": "firefox",
+      "name": "Firefox",
+      "description": "Web browser.",
+      "category": "Tool",
+      "tags": [
+        "browser"
+      ],
+      "profiles": {
+        "linux": {
+          "type": "executable",
+          "target": "firefox"
+        },
+        "windows": {
+          "type": "executable",
+          "target": "${PROGRAMFILES}/Mozilla Firefox/firefox.exe"
+        }
+      }
+    },
+    {
+      "id": "obs",
+      "name": "OBS Studio",
+      "description": "Screen recording / streaming.",
+      "category": "Tool",
+      "tags": [
+        "media"
+      ],
+      "profiles": {
+        "linux": {
+          "type": "executable",
+          "target": "obs"
+        },
+        "windows": {
+          "type": "executable",
+          "target": "${PROGRAMFILES}/obs-studio/bin/64bit/obs64.exe",
+          "working_dir": "${PROGRAMFILES}/obs-studio/bin/64bit"
+        }
+      }
+    },
+    {
+      "id": "http-server",
+      "name": "Local HTTP Server",
+      "description": "Serves your home folder at http://localhost:8000. Stop it with the Stop button.",
+      "category": "Server",
+      "tags": [
+        "python",
+        "localhost"
+      ],
+      "profiles": {
+        "linux": {
+          "type": "command",
+          "target": "python3 -m http.server 8000 --bind 127.0.0.1",
+          "working_dir": "${HOME}",
+          "pre_commands": [
+            "echo \"Preparing server: $(pwd)\""
+          ],
+          "post_commands": [
+            "echo 'Server stopped.'"
+          ]
+        },
+        "windows": {
+          "type": "command",
+          "target": "py -m http.server 8000 --bind 127.0.0.1",
+          "working_dir": "${USERPROFILE}"
+        }
+      }
+    },
+    {
+      "id": "localhost-8000",
+      "name": "localhost:8000",
+      "description": "Opens the local HTTP server in your browser.",
+      "category": "Web",
+      "tags": [
+        "localhost"
+      ],
+      "profiles": {
+        "linux": {
+          "type": "url",
+          "target": "http://localhost:8000"
+        },
+        "windows": {
+          "type": "url",
+          "target": "http://localhost:8000"
+        }
+      }
+    },
+    {
+      "id": "github",
+      "name": "GitHub",
+      "description": "GitHub home page.",
+      "category": "Web",
+      "tags": [
+        "development"
+      ],
+      "profiles": {
+        "linux": {
+          "type": "url",
+          "target": "https://github.com"
+        },
+        "windows": {
+          "type": "url",
+          "target": "https://github.com"
+        }
+      }
+    },
+    {
+      "id": "system-report",
+      "name": "System Report",
+      "description": "Example script that reports disk, memory and mounted drives.",
+      "category": "Script",
+      "tags": [
+        "maintenance"
+      ],
+      "profiles": {
+        "linux": {
+          "type": "script",
+          "target": "${LAUNCHER}/scripts/ornek_hazirlik.sh",
+          "env": {
+            "RAPOR_BASLIK": "Linux System Report"
+          },
+          "timeout": 30
+        },
+        "windows": {
+          "type": "script",
+          "target": "${LAUNCHER}/scripts/ornek_hazirlik.ps1",
+          "env": {
+            "RAPOR_BASLIK": "Windows System Report"
+          },
+          "timeout": 30
+        }
+      }
+    },
+    {
+      "id": "thumbnail-cache",
+      "name": "Clear Thumbnail Cache",
+      "description": "Dangerous-command example: asks for confirmation before running.",
+      "category": "Tool",
+      "tags": [
+        "maintenance"
+      ],
+      "profiles": {
+        "linux": {
+          "type": "command",
+          "target": "rm -rf \"$HOME/.cache/thumbnails/\"* && echo 'Cache cleared.'"
+        },
+        "windows": {
+          "type": "command",
+          "target": "del /q \"%LOCALAPPDATA%\\Microsoft\\Windows\\Explorer\\thumbcache_*.db\""
+        }
+      }
+    }
+  ]
+}

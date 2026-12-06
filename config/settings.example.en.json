@@ -1,0 +1,21 @@
+{
+  "_note": "Drive aliases are used in apps.json as ${NAME}. For each disk, enter its root path as seen from Linux and from Windows. If 'device' (Linux) is set, a 'Mount Drive' button appears on cards; find the UUID with 'lsblk -f'.",
+  "drives": {
+    "WIN_C": {
+      "label": "Windows (C:)",
+      "linux": "/mnt/windows",
+      "windows": "C:\\",
+      "device": null
+    }
+  },
+  "command_timeout": 60,
+  "stop_grace_seconds": 5,
+  "confirm_dangerous": true,
+  "dry_run": false,
+  "recent_limit": 8,
+  "editor": "",
+  "log_max_lines": 5000,
+  "status_refresh_seconds": 5,
+  "shell_linux": "/bin/bash",
+  "hide_unsupported": true
+}

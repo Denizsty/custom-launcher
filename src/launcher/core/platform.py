@@ -12,6 +12,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from urllib.parse import urlparse
 
+from ..i18n import _
 from .errors import LauncherError
 from .models import OS_LABELS, AppItem, DriveSpec, Profile, Status
 
@@ -52,9 +53,12 @@ class PathResolver:
                 root = self.drives[name].root_for(self.os_name)
                 if not root:
                     raise LauncherError(
-                        f"'{name}' sürücüsünün {OS_LABELS[self.os_name]} yolu tanımlı değil",
-                        f"settings.json → drives.{name}.{self.os_name} alanı boş.",
-                        "Bu sürücünün bu işletim sisteminden görünen kök yolunu settings.json'a ekleyin.",
+                        _("'{n}' sürücüsünün {o} yolu tanımlı değil", "Drive '{n}' has no {o} path",
+                          n=name, o=OS_LABELS[self.os_name]),
+                        _("settings.json → drives.{n}.{o} alanı boş.", "settings.json → drives.{n}.{o} is empty.",
+                          n=name, o=self.os_name),
+                        _("Bu sürücünün bu işletim sisteminden görünen kök yolunu settings.json'a ekleyin.",
+                          "Add this drive's root path as seen from this OS to settings.json."),
                         code="drive_undefined",
                     )
                 return root.rstrip("/\\")
@@ -65,9 +69,10 @@ class PathResolver:
             if name in os.environ:
                 return os.environ[name]
             raise LauncherError(
-                f"Bilinmeyen yer tutucu: ${{{name}}}",
-                "Ne bir sürücü takma adı ne de bir ortam değişkeni.",
-                "settings.json'daki 'drives' bölümüne ekleyin veya yazımı kontrol edin.",
+                _("Bilinmeyen yer tutucu: {p}", "Unknown placeholder: {p}", p="${" + name + "}"),
+                _("Ne bir sürücü takma adı ne de bir ortam değişkeni.", "Neither a drive alias nor an environment variable."),
+                _("settings.json'daki 'drives' bölümüne ekleyin veya yazımı kontrol edin.",
+                  "Add it under 'drives' in settings.json or check the spelling."),
                 code="unknown_placeholder",
             )
 
@@ -99,17 +104,19 @@ class DriveStatus:
     def message(self) -> str:
         name = self.spec.display
         if self.root is None:
-            return f"{name}: bu işletim sistemi için yol tanımlı değil"
+            return _("{n}: bu işletim sistemi için yol tanımlı değil", "{n}: no path defined for this OS", n=name)
         if not self.mounted:
-            return f"{name}: bağlı değil ({self.root})"
+            return _("{n}: bağlı değil ({r})", "{n}: not mounted ({r})", n=name, r=self.root)
         if self.hibernated:
             return (
-                f"{name}: salt-okunur bağlı — Windows hızlı başlatma/hazırda bekletme açık "
-                "(Windows'ta 'powercfg /h off' ile kapatabilirsiniz)"
+                _("{n}: salt-okunur bağlı — Windows hızlı başlatma/hazırda bekletme açık "
+                  "(Windows'ta 'powercfg /h off' ile kapatabilirsiniz)",
+                  "{n}: mounted read-only — Windows Fast Startup/hibernation is on "
+                  "(disable it in Windows with 'powercfg /h off')", n=name)
             )
         if self.read_only:
-            return f"{name}: salt-okunur bağlı ({self.root})"
-        return f"{name}: bağlı ({self.root})"
+            return _("{n}: salt-okunur bağlı ({r})", "{n}: mounted read-only ({r})", n=name, r=self.root)
+        return _("{n}: bağlı ({r})", "{n}: mounted ({r})", n=name, r=self.root)
 
 
 def _linux_mount_options(path: str) -> set[str]:
@@ -191,7 +198,7 @@ def check_item(item: AppItem, resolver: PathResolver) -> CheckResult:
         eff = item.effective_os(os_name)
         return CheckResult(
             Status.NO_PROFILE,
-            f"Bu öğe için {OS_LABELS.get(eff, eff)} profili tanımlı değil.",
+            _("Bu öğe için {o} profili tanımlı değil.", "This item has no {o} profile.", o=OS_LABELS.get(eff, eff)),
         )
     try:
         return _check_profile(profile, resolver)
@@ -216,7 +223,7 @@ def _check_profile(profile: Profile, resolver: PathResolver) -> CheckResult:
             if not (os.path.ismount(mp) if os_name == "linux" else os.path.exists(mp)):
                 return CheckResult(
                     Status.UNMOUNTED,
-                    f"Gerekli bağlama noktası bağlı değil: {mp}",
+                    _("Gerekli bağlama noktası bağlı değil: {m}", "Required mount point is not mounted: {m}", m=mp),
                 )
     seen: set[str] = set()
     for spec in drives:
@@ -227,8 +234,9 @@ def _check_profile(profile: Profile, resolver: PathResolver) -> CheckResult:
         if not ds.mounted:
             return CheckResult(
                 Status.UNMOUNTED,
-                f"'{spec.display}' sürücüsü bağlı değil veya erişilemiyor.\n"
-                f"Beklenen konum: {ds.root or '(tanımsız)'}",
+                _("'{d}' sürücüsü bağlı değil veya erişilemiyor.\nBeklenen konum: {r}",
+                  "Drive '{d}' is not mounted or not accessible.\nExpected at: {r}",
+                  d=spec.display, r=ds.root or _("(tanımsız)", "(undefined)")),
                 unmounted_drive=spec,
             )
         if ds.hibernated:
@@ -238,13 +246,13 @@ def _check_profile(profile: Profile, resolver: PathResolver) -> CheckResult:
     if profile.check_path:
         cp = resolver.expand_path(profile.check_path)
         if not os.path.exists(cp):
-            return CheckResult(Status.MISSING, f"Kontrol yolu bulunamadı:\n{cp}", warnings)
+            return CheckResult(Status.MISSING, _("Kontrol yolu bulunamadı:\n{p}", "Check path not found:\n{p}", p=cp), warnings)
 
     # 3) Çalışma dizini
     if profile.working_dir:
         wd = resolver.expand_path(profile.working_dir)
         if not os.path.isdir(wd):
-            return CheckResult(Status.MISSING, f"Çalışma dizini bulunamadı:\n{wd}", warnings)
+            return CheckResult(Status.MISSING, _("Çalışma dizini bulunamadı:\n{p}", "Working directory not found:\n{p}", p=wd), warnings)
 
     # 4) Hedef
     if profile.type == "url":
@@ -253,38 +261,41 @@ def _check_profile(profile: Profile, resolver: PathResolver) -> CheckResult:
         if parsed.scheme not in ("http", "https", "file", "steam", "mailto") or (
             parsed.scheme in ("http", "https") and not parsed.netloc
         ):
-            return CheckResult(Status.ERROR, f"Geçersiz URL: {url}", warnings)
+            return CheckResult(Status.ERROR, _("Geçersiz URL: {u}", "Invalid URL: {u}", u=url), warnings)
     elif profile.type in ("executable", "script"):
         target = resolver.expand_path(profile.target) if _looks_like_path(profile.target) else profile.target
         resolved = resolve_executable(target, os_name)
         if resolved is None:
-            return CheckResult(Status.MISSING, f"Hedef bulunamadı:\n{target}", warnings)
+            return CheckResult(Status.MISSING, _("Hedef bulunamadı:\n{p}", "Target not found:\n{p}", p=target), warnings)
         if os.path.isdir(resolved):
-            return CheckResult(Status.ERROR, f"Hedef bir klasör, dosya olmalı:\n{resolved}", warnings)
+            return CheckResult(Status.ERROR, _("Hedef bir klasör, dosya olmalı:\n{p}", "Target is a folder; it must be a file:\n{p}", p=resolved), warnings)
         if os_name == "linux" and profile.type == "executable":
             if resolved.lower().endswith((".exe", ".msi", ".bat")):
                 warnings.append(
-                    "Windows dosyası Linux'ta doğrudan çalışmayabilir; wine/Proton ile 'command' türü önerilir."
+                    _("Windows dosyası Linux'ta doğrudan çalışmayabilir; wine/Proton ile 'command' türü önerilir.",
+                      "Windows files may not run directly on Linux; use the 'command' type with wine/Proton.")
                 )
             elif not os.access(resolved, os.X_OK):
                 return CheckResult(
                     Status.ERROR,
-                    f"Dosyanın çalıştırma izni yok:\n{resolved}\nÇözüm: chmod +x \"{resolved}\"",
+                    _("Dosyanın çalıştırma izni yok:\n{p}\nÇözüm: chmod +x \"{p}\"",
+                      "File is not executable:\n{p}\nFix: chmod +x \"{p}\"", p=resolved),
                     warnings,
                 )
         if profile.interpreter:
             interp = _split(profile.interpreter, os_name)[0]
             if resolve_executable(interp, os_name) is None:
-                return CheckResult(Status.MISSING, f"Yorumlayıcı bulunamadı: {interp}", warnings)
+                return CheckResult(Status.MISSING, _("Yorumlayıcı bulunamadı: {i}", "Interpreter not found: {i}", i=interp), warnings)
     elif profile.type == "command":
         try:
             first = _split(resolver.expand_text(profile.target), os_name)[0]
         except (ValueError, IndexError):
-            return CheckResult(Status.ERROR, "Komut ayrıştırılamadı (kapanmamış tırnak?)", warnings)
+            return CheckResult(Status.ERROR, _("Komut ayrıştırılamadı (kapanmamış tırnak?)", "Could not parse the command (unclosed quote?)"), warnings)
         if not _is_shell_word(first) and resolve_executable(first, os_name) is None:
-            warnings.append(f"'{first}' PATH üzerinde bulunamadı (kabuk komutu/alias değilse başlatma başarısız olur).")
+            warnings.append(_("'{f}' PATH üzerinde bulunamadı (kabuk komutu/alias değilse başlatma başarısız olur).",
+                              "'{f}' was not found on PATH (launch will fail unless it is a shell builtin/alias).", f=first))
 
-    return CheckResult(Status.READY, "Başlatmaya hazır.", warnings)
+    return CheckResult(Status.READY, _("Başlatmaya hazır.", "Ready to launch."), warnings)
 
 
 _SHELL_WORDS = {
@@ -344,4 +355,4 @@ def open_in_editor(path: Path, line: int, editor: str, os_name: str) -> str:
                              stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
         return "VS Code"
     open_path(file, os_name)
-    return "varsayılan uygulama"
+    return _("varsayılan uygulama", "default application")

@@ -19,7 +19,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from .. import strings_tr as T
+from .. import strings as T
 from ..core.runner import SYSTEM_LOG_ID
 
 _COLORS = {
@@ -48,7 +48,7 @@ class LogPanel(QWidget):
         layout.setSpacing(4)
 
         bar = QHBoxLayout()
-        title = QLabel("● LOG")
+        title = QLabel(T.LOG_TITLE)
         title.setObjectName("LogTitle")
         bar.addWidget(title)
         self.filter = QComboBox()
@@ -126,7 +126,7 @@ class LogPanel(QWidget):
         source = ""
         if show_source:
             source = f'<span style="color:#7d8598">[{html.escape(self._names.get(item_id, item_id))}]</span> '
-        tag = {"stderr": "ERR ", "error": "HATA ", "info": ""}.get(stream, "")
+        tag = {"stderr": T.LOG_ERR_TAG, "error": T.LOG_ERROR_TAG, "info": ""}.get(stream, "")
         line = (
             f'<span style="color:#5d6476">{ts}</span> {source}'
             f'<span style="color:{color}; white-space:pre">{html.escape(tag + text)}</span>'

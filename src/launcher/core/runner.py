@@ -31,7 +31,8 @@ from .errors import LauncherError, explain_exception, explain_exit_code
 from .history import History
 from .models import OS_LABELS, AppItem, Settings, Status
 from .platform import PathResolver, _looks_like_path, _split
-from .safety import PHASE_LABELS, Finding, scan_command
+from ..i18n import _, get_language
+from .safety import Finding, phase_label, scan_command
 
 log = logging.getLogger("launcher.runner")
 out_log = logging.getLogger("launcher.output")
@@ -78,31 +79,35 @@ class LaunchPlan:
 
     def describe(self) -> str:
         """Dry-run önizlemesi için okunabilir Türkçe plan."""
+        os_label = OS_LABELS.get(self.os_name, self.os_name)
+        prof_label = OS_LABELS.get(self.profile_os, self.profile_os)
+        cwd = self.cwd or _("(launcher dizini)", "(launcher directory)")
+        timeout = f"{self.timeout:g} " + _("sn", "s") if self.timeout else _("yok", "none")
         lines = [
-            f"Öğe            : {self.item_name} ({self.item_id})",
-            f"Aktif OS       : {OS_LABELS.get(self.os_name, self.os_name)}",
-            f"Kullanılan profil: {OS_LABELS.get(self.profile_os, self.profile_os)} · tür: {self.profile_type}",
-            f"Çalışma dizini : {self.cwd or '(launcher dizini)'}",
+            _("Öğe              : {n} ({i})", "Item             : {n} ({i})", n=self.item_name, i=self.item_id),
+            _("Aktif OS         : {o}", "Active OS        : {o}", o=os_label),
+            _("Kullanılan profil: {p} · tür: {t}", "Profile used     : {p} · type: {t}", p=prof_label, t=self.profile_type),
+            _("Çalışma dizini   : {c}", "Working dir      : {c}", c=cwd),
         ]
         if self.env:
-            lines.append("Ortam değişkenleri:")
+            lines.append(_("Ortam değişkenleri:", "Environment variables:"))
             lines.extend(f"    {k}={v}" for k, v in self.env.items())
-        lines.append("Çalışacak adımlar:")
+        lines.append(_("Çalışacak adımlar:", "Steps to run:"))
         n = 0
         for step in self.steps:
             n += 1
-            lines.append(f"  {n}. [{PHASE_LABELS[step.phase]}] {step.display}")
+            lines.append(f"  {n}. [{phase_label(step.phase)}] {step.display}")
         if self.url:
             n += 1
-            lines.append(f"  {n}. [Ana] Varsayılan tarayıcıda aç → {self.url}")
-        lines.append(f"Zaman aşımı    : {f'{self.timeout:g} sn' if self.timeout else 'yok'}")
+            lines.append(f"  {n}. [{phase_label('main')}] " + _("Varsayılan tarayıcıda aç → {u}", "Open in default browser → {u}", u=self.url))
+        lines.append(_("Zaman aşımı      : {t}", "Timeout          : {t}", t=timeout))
         if self.warnings:
             lines.append("")
-            lines.append("⚠ Uyarılar:")
+            lines.append(_("⚠ Uyarılar:", "⚠ Warnings:"))
             lines.extend(f"  • {w}" for w in self.warnings)
         if self.findings:
             lines.append("")
-            lines.append("⛔ Tehlikeli olabilecek komutlar:")
+            lines.append(_("⛔ Tehlikeli olabilecek komutlar:", "⛔ Potentially dangerous commands:"))
             lines.extend(f"  • {f}" for f in self.findings)
         return "\n".join(lines)
 
@@ -144,9 +149,10 @@ def build_plan(item: AppItem, resolver: PathResolver, settings: Settings) -> Lau
     profile_os = item.effective_os(os_name)
     if profile is None:
         raise LauncherError(
-            "Bu işletim sistemi için profil yok",
-            f"'{item.name}' öğesinde '{profile_os}' profili tanımlı değil.",
-            "apps.json'da öğenin 'profiles' bölümüne bu işletim sistemini ekleyin.",
+            _("Bu işletim sistemi için profil yok", "No profile for this operating system"),
+            _("'{n}' öğesinde '{o}' profili tanımlı değil.", "'{n}' has no '{o}' profile.", n=item.name, o=profile_os),
+            _("apps.json'da öğenin 'profiles' bölümüne bu işletim sistemini ekleyin.",
+              "Add this operating system under the item's 'profiles' in apps.json."),
             code="no_profile",
         )
     exp = resolver.expand_text
@@ -192,7 +198,8 @@ def build_plan(item: AppItem, resolver: PathResolver, settings: Settings) -> Lau
         if os_name == "windows" and not prefix and target.lower().endswith((".cmd", ".bat")):
             prefix = ["cmd.exe", "/c"]  # .cmd dosyaları CreateProcess ile doğrudan çalışmaz
         if os_name == "linux" and target.lower().endswith(".exe") and not prefix:
-            warnings.append("Windows .exe dosyası Linux'ta doğrudan çalışmaz; 'interpreter': \"wine\" ekleyin.")
+            warnings.append(_("Windows .exe dosyası Linux'ta doğrudan çalışmaz; 'interpreter': \"wine\" ekleyin.",
+                              "Windows .exe files don't run directly on Linux; add 'interpreter': \"wine\"."))
         argv = [*prefix, target, *args]
         steps.append(Step("main", _join_cmd(argv, os_name), argv=argv))
 
@@ -326,9 +333,9 @@ class ProcessRunner:
         with self._lock:
             if plan.item_id in self._runs:
                 raise LauncherError(
-                    "Zaten çalışıyor",
-                    f"'{plan.item_name}' şu anda çalışıyor.",
-                    "Yeniden başlatmak için önce durdurun.",
+                    _("Zaten çalışıyor", "Already running"),
+                    _("'{n}' şu anda çalışıyor.", "'{n}' is already running.", n=plan.item_name),
+                    _("Yeniden başlatmak için önce durdurun.", "Stop it first to restart."),
                     code="already_running",
                 )
             run = _Run(plan)
@@ -354,7 +361,8 @@ class ProcessRunner:
         if run.proc is not None:
             threading.Thread(target=self._terminate, args=(run,), daemon=True).start()
         else:
-            self._emit(item_id, "info", "Başlatma iptal ediliyor (hazırlık adımı bitince durdurulacak)…")
+            self._emit(item_id, "info", _("Başlatma iptal ediliyor (hazırlık adımı bitince durdurulacak)…",
+                                          "Cancelling launch (will stop after the current preparation step)…"))
         return True
 
     def stop_all(self, wait: bool = False) -> None:
@@ -384,13 +392,14 @@ class ProcessRunner:
         env.setdefault("PYTHONUNBUFFERED", "1")
         env["LAUNCHER_ITEM_ID"] = plan.item_id
         env["LAUNCHER_OS"] = plan.os_name
+        env["LAUNCHER_LANG"] = get_language()
         env.update(plan.env)
         return env
 
     def _run_aux(self, plan: LaunchPlan, step: Step, env: dict[str, str], idx: int,
                  must_succeed: bool) -> None:
         """pre/post komutunu çalıştırır, çıktısını loglar."""
-        label = PHASE_LABELS[step.phase]
+        label = phase_label(step.phase)
         item_id = plan.item_id
         self._emit(item_id, "info", f"▶ [{label} {idx}] {step.display}")
         kwargs = dict(cwd=plan.cwd, env=env, stdin=subprocess.DEVNULL, capture_output=True,
@@ -405,9 +414,10 @@ class ProcessRunner:
         except (OSError, subprocess.SubprocessError, ValueError) as exc:
             err = explain_exception(exc, step.display)
             if must_succeed:
-                err.title = f"{label} komutu çalıştırılamadı: {err.title}"
+                err.title = _("{l} komutu çalıştırılamadı: {t}", "{l} command could not run: {t}", l=label, t=err.title)
                 raise err from exc
-            self._emit(item_id, "error", f"{label} komutu çalıştırılamadı: {err.full_text()}")
+            self._emit(item_id, "error", _("{l} komutu çalıştırılamadı: {t}", "{l} command could not run: {t}",
+                                           l=label, t=err.full_text()))
             return
         for line in _decode(cp.stdout).splitlines():
             self._emit(item_id, "stdout", line)
@@ -417,12 +427,15 @@ class ProcessRunner:
             why = explain_exit_code(cp.returncode, plan.os_name)
             if must_succeed:
                 raise LauncherError(
-                    "Hazırlık komutu başarısız oldu, başlatma iptal edildi",
-                    f"Komut: {step.display}\nÇıkış kodu {cp.returncode}: {why}",
-                    "Komutu terminalde elle çalıştırıp çıktısını kontrol edin; ayrıntılar log panelinde.",
+                    _("Hazırlık komutu başarısız oldu, başlatma iptal edildi", "Pre-command failed, launch cancelled"),
+                    _("Komut: {c}\nÇıkış kodu {r}: {w}", "Command: {c}\nExit code {r}: {w}",
+                      c=step.display, r=cp.returncode, w=why),
+                    _("Komutu terminalde elle çalıştırıp çıktısını kontrol edin; ayrıntılar log panelinde.",
+                      "Run the command manually in a terminal and check its output; details are in the log panel."),
                     code="pre_failed",
                 )
-            self._emit(item_id, "error", f"{label} komutu başarısız (çıkış kodu {cp.returncode}: {why})")
+            self._emit(item_id, "error", _("{l} komutu başarısız (çıkış kodu {r}: {w})", "{l} command failed (exit code {r}: {w})",
+                                           l=label, r=cp.returncode, w=why))
 
     def _run_posts(self, plan: LaunchPlan, env: dict[str, str]) -> None:
         for i, step in enumerate(plan.phase_steps("post"), 1):
@@ -452,7 +465,7 @@ class ProcessRunner:
             return
         item_id = run.plan.item_id
         windows = run.plan.os_name == "windows"
-        self._emit(item_id, "info", "■ Durduruluyor…")
+        self._emit(item_id, "info", _("■ Durduruluyor…", "■ Stopping…"))
         try:
             if windows:
                 subprocess.run(["taskkill", "/PID", str(proc.pid), "/T"], capture_output=True)
@@ -464,7 +477,8 @@ class ProcessRunner:
             proc.wait(self.settings.stop_grace_seconds)
         except subprocess.TimeoutExpired:
             self._emit(item_id, "error",
-                       f"Süreç {self.settings.stop_grace_seconds:g} sn içinde kapanmadı; zorla sonlandırılıyor.")
+                       _("Süreç {s:g} sn içinde kapanmadı; zorla sonlandırılıyor.",
+                         "Process did not exit within {s:g} s; killing it.", s=self.settings.stop_grace_seconds))
             try:
                 if windows:
                     subprocess.run(["taskkill", "/PID", str(proc.pid), "/T", "/F"], capture_output=True)
@@ -486,30 +500,33 @@ class ProcessRunner:
         runtime = 0.0
         finished = False
 
-        self.cb.on_status(item_id, Status.STARTING, "Başlatılıyor…")
+        self.cb.on_status(item_id, Status.STARTING, Status.STARTING.label)
         log.info("Başlatılıyor: %s [%s/%s]", item_id, plan.profile_os, plan.profile_type)
         env = self._env(plan)
         try:
             for i, step in enumerate(plan.phase_steps("pre"), 1):
                 if run.stop_requested:
-                    raise LauncherError("Başlatma iptal edildi", "Kullanıcı durdurdu.", code="cancelled")
+                    raise LauncherError(_("Başlatma iptal edildi", "Launch cancelled"),
+                                        _("Kullanıcı durdurdu.", "Stopped by user."), code="cancelled")
                 self._run_aux(plan, step, env, i, must_succeed=True)
             if run.stop_requested:
-                raise LauncherError("Başlatma iptal edildi", "Kullanıcı durdurdu.", code="cancelled")
+                raise LauncherError(_("Başlatma iptal edildi", "Launch cancelled"),
+                                    _("Kullanıcı durdurdu.", "Stopped by user."), code="cancelled")
 
             if plan.url is not None:
-                self._emit(item_id, "info", f"🌐 Tarayıcıda açılıyor: {plan.url}")
+                self._emit(item_id, "info", _("🌐 Tarayıcıda açılıyor: {u}", "🌐 Opening in browser: {u}", u=plan.url))
                 if not webbrowser.open(plan.url):
                     raise LauncherError(
-                        "Tarayıcı açılamadı",
+                        _("Tarayıcı açılamadı", "Could not open the browser"),
                         f"URL: {plan.url}",
-                        "Sistemde varsayılan bir tarayıcı tanımlı olduğundan emin olun.",
+                        _("Sistemde varsayılan bir tarayıcı tanımlı olduğundan emin olun.",
+                          "Make sure a default browser is configured."),
                         code="browser",
                     )
                 self.history.record_start(item_id, (time.monotonic() - t0) * 1000)
                 self._run_posts(plan, env)
                 exit_code, finished = 0, True
-                final_msg = "URL açıldı."
+                final_msg = _("URL açıldı.", "URL opened.")
                 return
 
             main = plan.main
@@ -520,7 +537,8 @@ class ProcessRunner:
             launch_ms = (run.started - t0) * 1000
             self.history.record_start(item_id, launch_ms)
             self.cb.on_status(item_id, Status.RUNNING, f"PID {proc.pid}")
-            self._emit(item_id, "info", f"▶ Süreç başladı (PID {proc.pid}, açılış {launch_ms:.0f} ms)")
+            self._emit(item_id, "info", _("▶ Süreç başladı (PID {p}, açılış {m:.0f} ms)", "▶ Process started (PID {p}, startup {m:.0f} ms)",
+                                          p=proc.pid, m=launch_ms))
             log.info("Başladı: %s PID=%s", item_id, proc.pid)
 
             timed_out = False
@@ -533,7 +551,8 @@ class ProcessRunner:
                     break
                 if plan.timeout and not timed_out and time.monotonic() - run.started > plan.timeout:
                     timed_out = True
-                    self._emit(item_id, "error", f"⏱ Zaman aşımı ({plan.timeout:g} sn) — süreç sonlandırılıyor.")
+                    self._emit(item_id, "error", _("⏱ Zaman aşımı ({t:g} sn) — süreç sonlandırılıyor.",
+                                                   "⏱ Timeout ({t:g} s) — terminating process.", t=plan.timeout))
                     threading.Thread(target=self._terminate, args=(run,), daemon=True).start()
                 time.sleep(0.15)
             for tail in tails:
@@ -545,29 +564,31 @@ class ProcessRunner:
             finished = True
             why = explain_exit_code(rc, plan.os_name)
             self.history.record_exit(item_id, rc, runtime)
-            self._emit(item_id, "info", f"■ Süreç sonlandı — çıkış kodu {rc} ({why}), süre {runtime:.1f} sn")
+            self._emit(item_id, "info", _("■ Süreç sonlandı — çıkış kodu {r} ({w}), süre {d:.1f} sn",
+                                          "■ Process exited — code {r} ({w}), ran {d:.1f} s", r=rc, w=why, d=runtime))
             log.info("Bitti: %s rc=%s süre=%.1fs", item_id, rc, runtime)
 
             self._run_posts(plan, env)
 
             if run.stop_requested:
-                final_msg = "Kullanıcı tarafından durduruldu."
+                final_msg = _("Kullanıcı tarafından durduruldu.", "Stopped by user.")
             elif timed_out:
                 error = LauncherError(
-                    "Zaman aşımı",
-                    f"'{plan.item_name}' {plan.timeout:g} saniye içinde bitmediği için sonlandırıldı.",
-                    "apps.json'daki 'timeout' değerini artırın veya kaldırın.",
+                    _("Zaman aşımı", "Timeout"),
+                    _("'{n}' {t:g} saniye içinde bitmediği için sonlandırıldı.", "'{n}' was terminated after {t:g} seconds.",
+                      n=plan.item_name, t=plan.timeout),
+                    _("apps.json'daki 'timeout' değerini artırın veya kaldırın.", "Increase or remove 'timeout' in apps.json."),
                     code="timeout",
                 )
             elif rc != 0:
                 error = LauncherError(
-                    f"Uygulama hata koduyla kapandı ({rc})",
-                    f"{why}.\nKomut: {main.display}",
-                    "Ayrıntılar için log panelindeki stderr çıktısına bakın.",
+                    _("Uygulama hata koduyla kapandı ({r})", "Application exited with an error ({r})", r=rc),
+                    f"{why}.\n" + _("Komut: {c}", "Command: {c}", c=main.display),
+                    _("Ayrıntılar için log panelindeki stderr çıktısına bakın.", "See the stderr output in the log panel for details."),
                     code="exit_code",
                 )
             else:
-                final_msg = "Son çalıştırma başarıyla tamamlandı."
+                final_msg = _("Son çalıştırma başarıyla tamamlandı.", "Last run completed successfully.")
         except Exception as exc:  # noqa: BLE001 — tüm hatalar kullanıcıya açıklanmalı
             target = plan.main.display if plan.main else (plan.url or "")
             error = explain_exception(exc, target)
@@ -579,7 +600,7 @@ class ProcessRunner:
                 self._runs.pop(item_id, None)
             if error is not None:
                 if error.code == "cancelled":
-                    final_status, final_msg = Status.READY, "Başlatma iptal edildi."
+                    final_status, final_msg = Status.READY, _("Başlatma iptal edildi.", "Launch cancelled.")
                     self._emit(item_id, "info", final_msg)
                 else:
                     final_status, final_msg = Status.ERROR, error.title

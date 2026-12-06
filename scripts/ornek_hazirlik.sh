@@ -1,16 +1,25 @@
 #!/usr/bin/env bash
-# Örnek hazırlık betiği: sistem durumunu raporlar.
-# Launcher şu ortam değişkenlerini sağlar: LAUNCHER_ITEM_ID, LAUNCHER_OS (+ profildeki env)
+# Örnek hazırlık betiği / Example preparation script: sistem durumunu raporlar.
+# Launcher şu ortam değişkenlerini sağlar / The launcher provides:
+#   LAUNCHER_ITEM_ID, LAUNCHER_OS, LAUNCHER_LANG (+ profildeki env / profile env)
 set -euo pipefail
 
-echo "=== ${RAPOR_BASLIK:-Sistem Raporu} ==="
-echo "Öğe: ${LAUNCHER_ITEM_ID:-?}  |  OS: ${LAUNCHER_OS:-?}  |  Tarih: $(date '+%d.%m.%Y %H:%M')"
+if [[ "${LAUNCHER_LANG:-tr}" == "en" ]]; then
+    T_TITLE="System Report"; T_ITEM="Item"; T_DATE="Date"; T_DISK="Disk usage"
+    T_MEM="Memory"; T_DRIVES="Mounted NTFS / USB drives"; T_NONE="(none)"
+else
+    T_TITLE="Sistem Raporu"; T_ITEM="Öğe"; T_DATE="Tarih"; T_DISK="Disk kullanımı"
+    T_MEM="Bellek"; T_DRIVES="Bağlı NTFS / USB sürücüler"; T_NONE="(yok)"
+fi
+
+echo "=== ${RAPOR_BASLIK:-$T_TITLE} ==="
+echo "$T_ITEM: ${LAUNCHER_ITEM_ID:-?}  |  OS: ${LAUNCHER_OS:-?}  |  $T_DATE: $(date '+%Y-%m-%d %H:%M')"
 echo
-echo "--- Disk kullanımı ---"
+echo "--- $T_DISK ---"
 df -h --output=target,size,used,avail,pcent -x tmpfs -x devtmpfs -x squashfs -x efivarfs 2>/dev/null || df -h
 echo
-echo "--- Bellek ---"
+echo "--- $T_MEM ---"
 free -h
 echo
-echo "--- Bağlı NTFS / USB sürücüler ---"
-findmnt -rn -t ntfs,ntfs3,fuseblk,vfat,exfat -o TARGET,FSTYPE,OPTIONS | sed 's/^/  /' || echo "  (yok)"
+echo "--- $T_DRIVES ---"
+findmnt -rn -t ntfs,ntfs3,fuseblk,vfat,exfat -o TARGET,FSTYPE,OPTIONS | sed 's/^/  /' || echo "  $T_NONE"

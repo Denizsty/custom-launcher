@@ -78,7 +78,7 @@ class AppContext:
 
     def check(self, item: AppItem) -> CheckResult:
         if self.runner.is_running(item.id):
-            return CheckResult(Status.RUNNING, "Çalışıyor")
+            return CheckResult(Status.RUNNING, Status.RUNNING.label)
         return check_item(item, self.resolver)
 
     def plan(self, item: AppItem) -> LaunchPlan:
