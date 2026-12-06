@@ -154,12 +154,24 @@
           ],
           "post_commands": [
             "echo 'Server stopped.'"
-          ]
+          ],
+          "health": {
+            "url": "http://127.0.0.1:8000/",
+            "interval": 10,
+            "grace": 2,
+            "restart": true
+          }
         },
         "windows": {
           "type": "command",
           "target": "py -m http.server 8000 --bind 127.0.0.1",
-          "working_dir": "${USERPROFILE}"
+          "working_dir": "${USERPROFILE}",
+          "health": {
+            "url": "http://127.0.0.1:8000/",
+            "interval": 10,
+            "grace": 2,
+            "restart": true
+          }
         }
       }
     },
@@ -246,6 +258,19 @@
           "target": "del /q \"%LOCALAPPDATA%\\Microsoft\\Windows\\Explorer\\thumbcache_*.db\""
         }
       }
+    }
+  ],
+  "groups": [
+    {
+      "id": "dev-mode",
+      "name": "Dev mode",
+      "icon": "💻",
+      "items": [
+        "vscode",
+        "http-server",
+        "localhost-8000"
+      ],
+      "delay": 2
     }
   ]
 }

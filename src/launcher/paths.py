@@ -12,6 +12,7 @@
 
 from __future__ import annotations
 
+import json
 import os
 import shutil
 import sys
@@ -32,13 +33,36 @@ def user_root() -> Path:
     return Path(base) / "custom-launcher"
 
 
+# Ortak diskteki yapılandırma bağlanamadığında (ör. USB takılı değil) gösterilecek uyarı
+LOCATION_WARNING: str | None = None
+
+
+def location_pointer() -> Path:
+    """Yapılandırma başka bir klasöre (ör. ortak NTFS disk) taşındıysa yerini tutan dosya."""
+    return user_root() / "location.json"
+
+
 def resolve_root(cli_root: Path | None) -> Path:
+    global LOCATION_WARNING
     if cli_root is not None:
         return cli_root.expanduser().resolve()
     if os.environ.get("CUSTOM_LAUNCHER_HOME"):
         return user_root()
     if not FROZEN and (APP_DIR / "config" / "apps.json").exists():
         return APP_DIR  # taşınabilir / geliştirici modu
+    pointer = location_pointer()
+    if pointer.is_file():
+        try:
+            target = Path(json.loads(pointer.read_text(encoding="utf-8"))["root"]).expanduser()
+        except (OSError, ValueError, KeyError, TypeError):
+            target = None
+        if target is not None and (target / "config").is_dir():
+            return target
+        if target is not None:
+            from .i18n import _
+
+            LOCATION_WARNING = _("Ortak yapılandırma klasörüne ulaşılamıyor ({p}); yerel kopya kullanılıyor.",
+                                 "Shared configuration folder is not reachable ({p}); using the local copy.", p=target)
     return user_root()
 
 

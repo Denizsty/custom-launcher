@@ -7,11 +7,19 @@
       "name": "Steam",
       "description": "Steam istemcisi.",
       "category": "Oyun",
-      "tags": ["steam"],
+      "tags": [
+        "steam"
+      ],
       "favorite": true,
       "profiles": {
-        "linux": { "type": "executable", "target": "steam" },
-        "windows": { "type": "executable", "target": "${SYSTEMDRIVE}/Program Files (x86)/Steam/steam.exe" }
+        "linux": {
+          "type": "executable",
+          "target": "steam"
+        },
+        "windows": {
+          "type": "executable",
+          "target": "${SYSTEMDRIVE}/Program Files (x86)/Steam/steam.exe"
+        }
       }
     },
     {
@@ -19,19 +27,27 @@
       "name": "Windows Diskindeki Oyun (örnek)",
       "description": "Dual-boot örneği: ${WIN_C} sürücüsü settings.json'da tanımlıdır. Linux'ta disk bağlı değilse uyarı verir.",
       "category": "Oyun",
-      "tags": ["dual-boot", "örnek"],
+      "tags": [
+        "dual-boot",
+        "örnek"
+      ],
       "profiles": {
         "linux": {
           "type": "executable",
           "target": "steam",
-          "args": ["steam://rungameid/730"],
+          "args": [
+            "steam://rungameid/730"
+          ],
           "require_mount": "WIN_C",
           "check_path": "${WIN_C}/Program Files (x86)/Steam"
         },
         "windows": {
           "type": "executable",
           "target": "${WIN_C}/Program Files (x86)/Steam/steam.exe",
-          "args": ["-applaunch", "730"]
+          "args": [
+            "-applaunch",
+            "730"
+          ]
         }
       }
     },
@@ -40,11 +56,20 @@
       "name": "VS Code",
       "description": "Visual Studio Code.",
       "category": "Proje",
-      "tags": ["ide", "geliştirme"],
+      "tags": [
+        "ide",
+        "geliştirme"
+      ],
       "favorite": true,
       "profiles": {
-        "linux": { "type": "executable", "target": "code" },
-        "windows": { "type": "executable", "target": "${LOCALAPPDATA}/Programs/Microsoft VS Code/Code.exe" }
+        "linux": {
+          "type": "executable",
+          "target": "code"
+        },
+        "windows": {
+          "type": "executable",
+          "target": "${LOCALAPPDATA}/Programs/Microsoft VS Code/Code.exe"
+        }
       }
     },
     {
@@ -52,11 +77,23 @@
       "name": "Discord",
       "description": "Sohbet.",
       "category": "Araç",
-      "tags": ["iletişim"],
+      "tags": [
+        "iletişim"
+      ],
       "icon": "💬",
       "profiles": {
-        "linux": { "type": "executable", "target": "discord" },
-        "windows": { "type": "executable", "target": "${LOCALAPPDATA}/Discord/Update.exe", "args": ["--processStart", "Discord.exe"] }
+        "linux": {
+          "type": "executable",
+          "target": "discord"
+        },
+        "windows": {
+          "type": "executable",
+          "target": "${LOCALAPPDATA}/Discord/Update.exe",
+          "args": [
+            "--processStart",
+            "Discord.exe"
+          ]
+        }
       }
     },
     {
@@ -64,10 +101,18 @@
       "name": "Firefox",
       "description": "Tarayıcı.",
       "category": "Araç",
-      "tags": ["tarayıcı"],
+      "tags": [
+        "tarayıcı"
+      ],
       "profiles": {
-        "linux": { "type": "executable", "target": "firefox" },
-        "windows": { "type": "executable", "target": "${PROGRAMFILES}/Mozilla Firefox/firefox.exe" }
+        "linux": {
+          "type": "executable",
+          "target": "firefox"
+        },
+        "windows": {
+          "type": "executable",
+          "target": "${PROGRAMFILES}/Mozilla Firefox/firefox.exe"
+        }
       }
     },
     {
@@ -75,9 +120,14 @@
       "name": "OBS Studio",
       "description": "Ekran kaydı / yayın.",
       "category": "Araç",
-      "tags": ["medya"],
+      "tags": [
+        "medya"
+      ],
       "profiles": {
-        "linux": { "type": "executable", "target": "obs" },
+        "linux": {
+          "type": "executable",
+          "target": "obs"
+        },
         "windows": {
           "type": "executable",
           "target": "${PROGRAMFILES}/obs-studio/bin/64bit/obs64.exe",
@@ -90,19 +140,38 @@
       "name": "Yerel HTTP Sunucusu",
       "description": "Ev klasörünü http://localhost:8000 adresinde yayınlar. Durdur ile kapatılır.",
       "category": "Sunucu",
-      "tags": ["python", "localhost"],
+      "tags": [
+        "python",
+        "localhost"
+      ],
       "profiles": {
         "linux": {
           "type": "command",
           "target": "python3 -m http.server 8000 --bind 127.0.0.1",
           "working_dir": "${HOME}",
-          "pre_commands": ["echo \"Sunucu hazırlanıyor: $(pwd)\""],
-          "post_commands": ["echo 'Sunucu kapandı.'"]
+          "pre_commands": [
+            "echo \"Sunucu hazırlanıyor: $(pwd)\""
+          ],
+          "post_commands": [
+            "echo 'Sunucu kapandı.'"
+          ],
+          "health": {
+            "url": "http://127.0.0.1:8000/",
+            "interval": 10,
+            "grace": 2,
+            "restart": true
+          }
         },
         "windows": {
           "type": "command",
           "target": "py -m http.server 8000 --bind 127.0.0.1",
-          "working_dir": "${USERPROFILE}"
+          "working_dir": "${USERPROFILE}",
+          "health": {
+            "url": "http://127.0.0.1:8000/",
+            "interval": 10,
+            "grace": 2,
+            "restart": true
+          }
         }
       }
     },
@@ -111,10 +180,18 @@
       "name": "localhost:8000",
       "description": "Yerel HTTP sunucusunu tarayıcıda açar.",
       "category": "Web",
-      "tags": ["localhost"],
+      "tags": [
+        "localhost"
+      ],
       "profiles": {
-        "linux": { "type": "url", "target": "http://localhost:8000" },
-        "windows": { "type": "url", "target": "http://localhost:8000" }
+        "linux": {
+          "type": "url",
+          "target": "http://localhost:8000"
+        },
+        "windows": {
+          "type": "url",
+          "target": "http://localhost:8000"
+        }
       }
     },
     {
@@ -122,10 +199,18 @@
       "name": "GitHub",
       "description": "GitHub ana sayfası.",
       "category": "Web",
-      "tags": ["geliştirme"],
+      "tags": [
+        "geliştirme"
+      ],
       "profiles": {
-        "linux": { "type": "url", "target": "https://github.com" },
-        "windows": { "type": "url", "target": "https://github.com" }
+        "linux": {
+          "type": "url",
+          "target": "https://github.com"
+        },
+        "windows": {
+          "type": "url",
+          "target": "https://github.com"
+        }
       }
     },
     {
@@ -133,18 +218,24 @@
       "name": "Sistem Raporu",
       "description": "Disk, bellek ve bağlı sürücüleri raporlayan örnek betik.",
       "category": "Script",
-      "tags": ["bakım"],
+      "tags": [
+        "bakım"
+      ],
       "profiles": {
         "linux": {
           "type": "script",
           "target": "${LAUNCHER}/scripts/ornek_hazirlik.sh",
-          "env": { "RAPOR_BASLIK": "Linux Sistem Raporu" },
+          "env": {
+            "RAPOR_BASLIK": "Linux Sistem Raporu"
+          },
           "timeout": 30
         },
         "windows": {
           "type": "script",
           "target": "${LAUNCHER}/scripts/ornek_hazirlik.ps1",
-          "env": { "RAPOR_BASLIK": "Windows Sistem Raporu" },
+          "env": {
+            "RAPOR_BASLIK": "Windows Sistem Raporu"
+          },
           "timeout": 30
         }
       }
@@ -154,7 +245,9 @@
       "name": "Küçük Resim Önbelleğini Temizle",
       "description": "Tehlikeli komut onayı örneği: çalıştırmadan önce onay ister.",
       "category": "Araç",
-      "tags": ["bakım"],
+      "tags": [
+        "bakım"
+      ],
       "profiles": {
         "linux": {
           "type": "command",
@@ -165,6 +258,19 @@
           "target": "del /q \"%LOCALAPPDATA%\\Microsoft\\Windows\\Explorer\\thumbcache_*.db\""
         }
       }
+    }
+  ],
+  "groups": [
+    {
+      "id": "gelistirme-modu",
+      "name": "Geliştirme modu",
+      "icon": "💻",
+      "items": [
+        "vscode",
+        "http-sunucu",
+        "localhost-8000"
+      ],
+      "delay": 2
     }
   ]
 }

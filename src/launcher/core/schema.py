@@ -40,6 +40,21 @@ PROFILE_SCHEMA: dict[str, Any] = {
         "check_path": _OPT_STR,
         "interpreter": _OPT_STR,
         "timeout": {"type": ["number", "null"], "exclusiveMinimum": 0},
+        "restart_on_crash": {"type": "boolean"},
+        "health": {
+            "type": ["object", "null"],
+            "additionalProperties": False,
+            "patternProperties": _COMMENT,
+            "properties": {
+                "url": {"type": "string", "minLength": 1},
+                "host": {"type": "string", "minLength": 1},
+                "port": {"type": "integer", "minimum": 1},
+                "interval": {"type": "number", "exclusiveMinimum": 0},
+                "grace": {"type": "number", "minimum": 0},
+                "restart": {"type": "boolean"},
+                "max_restarts": {"type": "integer", "minimum": 0},
+            },
+        },
     },
 }
 
@@ -57,6 +72,7 @@ ITEM_SCHEMA: dict[str, Any] = {
         "favorite": {"type": "boolean"},
         "os_override": {"enum": list(OS_OVERRIDES)},
         "icon": _OPT_STR,
+        "autostart": {"type": "boolean"},
         "profiles": {
             "type": "object",
             "minProperties": 1,
@@ -75,6 +91,21 @@ APPS_ROOT_SCHEMA: dict[str, Any] = {
     "properties": {
         "version": {"type": "integer", "minimum": 1},
         "items": {"type": "array"},  # öğeler tek tek ITEM_SCHEMA ile doğrulanır
+        "groups": {"type": "array"},  # gruplar tek tek GROUP_SCHEMA ile doğrulanır
+    },
+}
+
+GROUP_SCHEMA: dict[str, Any] = {
+    "type": "object",
+    "required": ["id", "name", "items"],
+    "additionalProperties": False,
+    "patternProperties": _COMMENT,
+    "properties": {
+        "id": {"type": "string", "pattern": r"^[a-z0-9][a-z0-9_-]*$"},
+        "name": {"type": "string", "minLength": 1},
+        "icon": _OPT_STR,
+        "items": {"type": "array", "items": {"type": "string", "minLength": 1}},
+        "delay": {"type": "number", "minimum": 0},
     },
 }
 
@@ -112,6 +143,11 @@ SETTINGS_SCHEMA: dict[str, Any] = {
         "hide_unsupported": {"type": "boolean"},
         "language": {"enum": ["auto", "tr", "en"]},
         "check_updates": {"type": "boolean"},
+        "theme": {"enum": ["dark", "light", "auto"]},
+        "view": {"enum": ["grid", "compact", "list"]},
+        "sort": {"enum": ["favorites", "name", "usage", "manual"]},
+        "minimize_to_tray": {"type": "boolean"},
+        "reboot_target": {"type": "string"},
     },
 }
 

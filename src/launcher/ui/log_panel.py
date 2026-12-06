@@ -122,7 +122,7 @@ class LogPanel(QWidget):
     # ------------------------------------------------------------------ #
     def _write(self, entry: tuple[str, str, str, str], show_source: bool) -> None:
         ts, item_id, stream, text = entry
-        color = _COLORS.get(stream, _COLORS["stdout"])
+        color = self.palette().text().color().name() if stream == "stdout" else _COLORS.get(stream, _COLORS["stdout"])
         source = ""
         if show_source:
             source = f'<span style="color:#7d8598">[{html.escape(self._names.get(item_id, item_id))}]</span> '

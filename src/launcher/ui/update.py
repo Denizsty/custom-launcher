@@ -177,7 +177,9 @@ class UpdateController(QObject):
 
 def restart_app(window: QWidget) -> bool:
     """Pencereyi kapatıp (çalışan uygulama onayı dahil) launcher'ı yeniden başlatır."""
+    window._quitting = True  # tepsiye küçültme yerine gerçekten kapat
     if not window.close():
+        window._quitting = False
         return False
     args = [a for a in sys.argv[1:] if not a.startswith("--lang")]
     if getattr(sys, "frozen", False):

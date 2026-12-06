@@ -41,6 +41,7 @@ class History:
         self.path = path
         self._lock = threading.Lock()
         self._stats: dict[str, ItemStats] = {}
+        self._daily: dict[str, dict[str, float]] = {}   # "2026-12-06" → {öğe: saniye}
         self.load_warning: str | None = None
         self._load()
 
@@ -49,6 +50,8 @@ class History:
             return
         try:
             raw = json.loads(self.path.read_text(encoding="utf-8"))
+            self._daily = {d: {k: float(v) for k, v in items.items()}
+                           for d, items in (raw.get("daily") or {}).items() if isinstance(items, dict)}
             fields = ItemStats.__dataclass_fields__
             for key, value in raw.get("items", {}).items():
                 self._stats[key] = ItemStats(**{k: v for k, v in value.items() if k in fields})
@@ -64,7 +67,10 @@ class History:
             self._stats = {}
 
     def _save(self) -> None:
-        data = {"version": 1, "items": {k: asdict(v) for k, v in self._stats.items()}}
+        # Günlük kayıtların yalnızca son 90 günü tutulur
+        for day in sorted(self._daily)[:-90]:
+            self._daily.pop(day, None)
+        data = {"version": 1, "items": {k: asdict(v) for k, v in self._stats.items()}, "daily": self._daily}
         try:
             atomic_write_json(self.path, data)
         except OSError:
@@ -89,6 +95,9 @@ class History:
             s.last_exit_code = exit_code
             s.last_runtime_s = round(runtime_s, 1)
             s.total_runtime_s += runtime_s
+            day = datetime.now().strftime("%Y-%m-%d")
+            bucket = self._daily.setdefault(day, {})
+            bucket[item_id] = round(bucket.get(item_id, 0.0) + runtime_s, 1)
             if exit_code not in (0, None):
                 s.failures += 1
             self._save()
@@ -99,6 +108,20 @@ class History:
             s = self._stats.setdefault(item_id, ItemStats())
             s.failures += 1
             self._save()
+
+    def daily(self, days: int = 14) -> list[tuple[str, dict[str, float]]]:
+        """Son `days` gün (eskiden yeniye), boş günler dahil."""
+        from datetime import timedelta
+
+        today = datetime.now().date()
+        with self._lock:
+            return [((today - timedelta(days=n)).isoformat(),
+                     dict(self._daily.get((today - timedelta(days=n)).isoformat(), {})))
+                    for n in range(days - 1, -1, -1)]
+
+    def all_stats(self) -> dict[str, ItemStats]:
+        with self._lock:
+            return dict(self._stats)
 
     def recent(self, limit: int) -> list[str]:
         with self._lock:

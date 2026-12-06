@@ -81,6 +81,8 @@ class Profile:
     check_path: str | None = None
     interpreter: str | None = None
     timeout: float | None = None
+    restart_on_crash: bool = False
+    health: dict[str, Any] | None = None   # {"url"|"host"+"port", "interval", "grace", "restart", "max_restarts"}
 
     @classmethod
     def from_dict(cls, data: dict[str, Any]) -> "Profile":
@@ -96,6 +98,8 @@ class Profile:
             check_path=data.get("check_path") or None,
             interpreter=data.get("interpreter") or None,
             timeout=data.get("timeout"),
+            restart_on_crash=bool(data.get("restart_on_crash", False)),
+            health=dict(data["health"]) if data.get("health") else None,
         )
 
 
@@ -111,6 +115,7 @@ class AppItem:
     favorite: bool = False
     os_override: str = "auto"
     icon: str | None = None
+    autostart: bool = False
     profiles: dict[str, Profile] = field(default_factory=dict)
 
     @classmethod
@@ -124,6 +129,7 @@ class AppItem:
             favorite=bool(data.get("favorite", False)),
             os_override=data.get("os_override", "auto"),
             icon=data.get("icon"),
+            autostart=bool(data.get("autostart", False)),
             profiles={
                 os_name: Profile.from_dict(p)
                 for os_name, p in (data.get("profiles") or {}).items()
@@ -137,6 +143,22 @@ class AppItem:
 
     def profile_for(self, current_os: str) -> Profile | None:
         return self.profiles.get(self.effective_os(current_os))
+
+
+@dataclass
+class Group:
+    """Birlikte başlatılan öğeler (ör. "Oyun modu": Discord + Steam + OBS)."""
+
+    id: str
+    name: str
+    items: list[str] = field(default_factory=list)
+    icon: str | None = None
+    delay: float = 1.0   # öğeler arası bekleme (sn)
+
+    @classmethod
+    def from_dict(cls, data: dict[str, Any]) -> "Group":
+        return cls(id=data["id"], name=data["name"], items=list(data.get("items") or []),
+                   icon=data.get("icon"), delay=float(data.get("delay", 1.0)))
 
 
 @dataclass
@@ -174,6 +196,11 @@ class Settings:
     hide_unsupported: bool = True  # aktif OS için profili olmayan kartları gizle
     language: str = "auto"         # auto | tr | en
     check_updates: bool = True     # açılışta GitHub'da yeni sürüm denetle
+    theme: str = "dark"            # dark | light | auto
+    view: str = "grid"             # grid | compact | list
+    sort: str = "favorites"        # favorites | name | usage | manual
+    minimize_to_tray: bool = True  # pencere kapatılınca sistem tepsisinde çalışmaya devam et
+    reboot_target: str = ""        # diğer OS'in önyükleme kaydı adı (boşsa otomatik bulunur)
 
     @classmethod
     def from_dict(cls, data: dict[str, Any]) -> "Settings":
@@ -205,4 +232,9 @@ class Settings:
             hide_unsupported=bool(data.get("hide_unsupported", defaults.hide_unsupported)),
             language=data.get("language", defaults.language) or "auto",
             check_updates=bool(data.get("check_updates", defaults.check_updates)),
+            theme=data.get("theme", defaults.theme) or "dark",
+            view=data.get("view", defaults.view) or "grid",
+            sort=data.get("sort", defaults.sort) or "favorites",
+            minimize_to_tray=bool(data.get("minimize_to_tray", defaults.minimize_to_tray)),
+            reboot_target=data.get("reboot_target", defaults.reboot_target) or "",
         )

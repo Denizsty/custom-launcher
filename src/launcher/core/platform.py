@@ -258,8 +258,11 @@ def _check_profile(profile: Profile, resolver: PathResolver) -> CheckResult:
     if profile.type == "url":
         url = resolver.expand_text(profile.target)
         parsed = urlparse(url)
-        if parsed.scheme not in ("http", "https", "file", "steam", "mailto") or (
+        # http(s) için alan adı şart; steam://, heroic://, lutris:, mailto: gibi şemalar serbest.
+        if not re.fullmatch(r"[a-z][a-z0-9+.-]*", parsed.scheme or "") or (
             parsed.scheme in ("http", "https") and not parsed.netloc
+        ) or len(parsed.scheme) == 1 or (  # "C:" gibi sürücü harfleri URL değildir
+            not parsed.netloc and parsed.path.isdigit()  # "localhost:8000" → şema eksik
         ):
             return CheckResult(Status.ERROR, _("Geçersiz URL: {u}", "Invalid URL: {u}", u=url), warnings)
     elif profile.type in ("executable", "script"):

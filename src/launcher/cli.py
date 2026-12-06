@@ -145,6 +145,39 @@ def cmd_update(app_dir: Path) -> int:
     return 0
 
 
+def cmd_reboot_other(root: Path, app_dir: Path, assume_yes: bool) -> int:
+    """Terminalden diğer işletim sistemine yeniden başlatma (yalnızca bir sonraki açılış)."""
+    import subprocess
+
+    from .core import bootswitch
+
+    ctx = AppContext(root, app_dir=app_dir)
+    target = ctx.settings.reboot_target
+    try:
+        if ctx.os_name == "linux":
+            entry = bootswitch.find_windows_entry(target)
+            print(_("Hedef: Boot{i} — {l}", "Target: Boot{i} — {l}", i=entry.entry_id, l=entry.label))
+            cmd = bootswitch.linux_reboot_command(entry)
+        else:
+            script, err_file = bootswitch.windows_reboot_script(target)
+            cmd = bootswitch.windows_reboot_command(script)
+    except LauncherError as err:
+        print(err.full_text(), file=sys.stderr)
+        return 1
+    if not assume_yes:
+        answer = input(_("Bilgisayar şimdi yeniden başlatılacak. Devam? [e/H] ",
+                         "The computer will restart now. Continue? [y/N] ")).strip().lower()
+        if answer not in ("e", "evet", "y", "yes"):
+            print(_("İptal edildi.", "Cancelled."))
+            return 4
+    rc = subprocess.run(cmd).returncode
+    if rc != 0 and ctx.os_name == "windows":
+        err = bootswitch.explain_windows_result(rc, err_file)
+        if err:
+            print(err.full_text(), file=sys.stderr)
+    return 0 if rc == 0 else 1
+
+
 def cmd_list(root: Path, app_dir: Path) -> int:
     ctx = AppContext(root, app_dir=app_dir)
     for item in ctx.items:

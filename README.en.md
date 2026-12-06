@@ -12,6 +12,16 @@ Each item has separate `linux` / `windows` profiles, and the active OS is detect
 - **Core:** Standard library only. The config, process engine and CLI also work without PySide6.
 - **Languages:** English and Turkish. Switch from the 🌐 button in the top bar, with `--lang en`, or with `"language"` in `settings.json`.
 
+### Highlights
+- **No JSON required:** add items with a form from the **＋** menu, or import installed programs (`.desktop`, flatpak, snap / Start menu) and **Steam, Heroic, Lutris** games in one click. Games on the other OS's disk are added with `${WIN_C}/…` paths.
+- **Real icons and Steam covers**, exe icons on Windows.
+- **Quick launcher** (`Ctrl+K` or a system shortcut): type, press Enter. The launcher keeps running in the **system tray**.
+- **⏻ Switch OS:** sets only the next UEFI boot and restarts into the other operating system.
+- **Modes (groups):** start or stop several apps in order with one click, e.g. "Gaming mode".
+- **Live CPU/RAM**, a 14-day usage chart, **server health checks** with automatic restarts.
+- **Automatic backups**, zip export/import, one shared configuration for both OSes on a shared disk.
+- **Light/dark themes**, grid/compact/list views, drag-and-drop ordering, in-app updates.
+
 ---
 
 ## 1. Installation
@@ -69,8 +79,17 @@ To share one list between both operating systems, put the configuration on a sha
 | `custom-launcher --where` | Prints the configuration directory |
 | `custom-launcher --lang en` | Forces the interface language (`tr` / `en`) |
 | `custom-launcher --update` | Checks for and installs a new version |
+| `custom-launcher --quick` | Opens the quick launcher (hands the request to the running launcher if open) |
+| `custom-launcher --reboot-other` | Restarts into the other operating system (`--yes` skips the prompt) |
 
-**Shortcuts:** `Ctrl+F` search · `Esc` clear search · `F5` reload · `Ctrl+L` log panel.
+**Shortcuts:** `Ctrl+K` quick launcher · `Ctrl+N` new item · `Ctrl+F` search · `Esc` clear search · `F5` reload · `Ctrl+L` log panel.
+
+**To bind the quick launcher to a global shortcut** (e.g. `Super+Space`), use the command `custom-launcher --quick`:
+- KDE: System Settings → Keyboard → Shortcuts → New → Command
+- GNOME: Settings → Keyboard → Custom Shortcuts
+- Windows: right-click a desktop shortcut → Properties → Shortcut key (target: `CustomLauncher.exe --quick`)
+
+Closing the window keeps the launcher running in the **system tray** (turn this off with `"minimize_to_tray": false`). Choose **Quit** in the tray menu to exit completely.
 Right-click a card for: Preview (dry-run), open target folder, favorite, log.
 
 ### Card states
@@ -85,8 +104,13 @@ Right-click a card for: Preview (dry-run), open target folder, favorite, log.
 
 ## 3. Adding a new app
 
-The **⚙** menu in the top bar opens `apps.json` in your editor; a card's ⚙ button jumps straight to that item's line.
-The launcher reloads and validates the file as soon as you save it.
+**Easiest: the ＋ menu in the top bar.**
+- **New item…** — a form. When you pick a file on the other OS's disk, the path is turned into `${WIN_C}/…` automatically.
+- **Scan installed programs…** — `.desktop` files on Linux (flatpak/snap included), the Start menu on Windows.
+- **Scan game libraries…** — Steam (both OSes' disks), Heroic (Epic/GOG), Lutris, with cover art.
+- If a scanned program is already in your list from the other OS, no new card is created; that OS's profile is added to the existing card.
+
+Right-click a card for **Edit / Duplicate / Delete**. To edit by hand, the **⚙** menu opens `apps.json` in your editor; the launcher reloads and validates it as soon as you save. The JSON structure:
 
 ```jsonc
 {
@@ -110,7 +134,11 @@ The launcher reloads and validates the file as soon as you save it.
       "require_mount": "WIN_C",                // drive alias or mount point path
       "check_path": "${WIN_C}/Games/Minecraft",// must exist before launching
       "interpreter": null,                     // e.g. "wine", "python3", "pwsh -File"
-      "timeout": null                          // seconds; the process is terminated when exceeded
+      "timeout": null,                         // seconds; the process is terminated when exceeded
+      "restart_on_crash": false,               // restart if it exits with an error (up to 3 times)
+      "health": {                              // for servers: checks a port or a URL
+        "port": 25565, "interval": 10, "grace": 5, "restart": true, "max_restarts": 3
+      }
     },
     "windows": {
       "type": "executable",
@@ -131,6 +159,16 @@ The launcher reloads and validates the file as soon as you save it.
 - Fields starting with `_` (`"_note": "..."`) are treated as comments and ignored.
 - A broken item is skipped and the rest still load. The **Details** button on the error bar shows exactly which line and field is wrong.
 - Every process gets the `LAUNCHER_ITEM_ID`, `LAUNCHER_OS` and `LAUNCHER_LANG` environment variables.
+- Items with `"autostart": true` start when the launcher opens (except ones with dangerous commands).
+- `"icon"`: an emoji, an image file (`.png/.jpg/.svg/.ico`) or a Linux icon theme name (`org.vinegarhq.Sober`).
+
+**Modes (groups):** ＋ → **New group**, or in `apps.json`:
+```json
+"groups": [ { "id": "gaming", "name": "Gaming mode", "icon": "🎮", "items": ["discord", "steam", "obs"], "delay": 2 } ]
+```
+Modes appear in a bar above the cards: click to start the items in order, click again to stop them.
+
+**Switching OS (⏻):** on Linux, `efibootmgr` finds the Windows Boot Manager entry; on Windows, `bcdedit` finds the Linux entry (ubuntu, grub, fedora…). **Only the next boot** is set; the permanent boot order is unchanged. You'll be asked for an administrator password or UAC permission. If no entry is found, put its name in `settings.json` → `"reboot_target"`.
 
 ## 4. Configuring dual-boot drive paths
 
@@ -172,6 +210,8 @@ UUID=XXXXXXXXXXXXXXXX  /mnt/windows  ntfs3  uid=1000,gid=1000,nofail,noatime  0 
 - **Backups:** Every error-free `apps.json` is saved as `apps.json.bak`. If the file breaks, the launcher opens from the backup and the config becomes **read-only**, so your broken file is never overwritten. If there's no backup, `apps.example.json` is used.
 - **Atomic writes:** Favorite changes are written to a temp file and moved into place with `os.replace`, so there are never half-written files.
 - **Dangerous command confirmation:** Pre, main and post commands are scanned for patterns like `rm -r`, `sudo`, `mkfs`, `dd of=/dev`, `curl | sh`, `format`, `del /s`, `rd /s`, `Remove-Item -Recurse`, `diskpart` and `bcdedit`. If one is found, you're asked to confirm before anything runs (`confirm_dangerous`). This is a warning layer to catch mistakes, not a sandbox.
+- **Automatic backups:** whenever `apps.json` changes, a copy is kept in `data/backups/` (last 30). Go back with ⚙ → **Backups / restore**; move your setup with ⚙ → **Export / Import (zip)**.
+- **Shared disk:** ⚙ → **Move configuration to a shared disk** moves config and data to a folder (e.g. on an NTFS/exFAT disk both OSes can read). Pick the same folder on the other OS and both systems share one list.
 - **Dry-run:** Turn it on with the checkbox in the top bar, the `--dry-run` flag or `settings.dry_run`. Nothing runs; you see the resolved paths, environment variables and steps.
 
 ## 6. Logs and statistics
@@ -201,6 +241,11 @@ For Steam games, the tracked process is the `steam` command, not the game itself
 | `shell_linux` | `/bin/bash` | Shell for the `command` type and pre/post commands |
 | `hide_unsupported` | `true` | Hide cards with no profile for the active OS. The "N hidden" button shows them temporarily. |
 | `language` | `"auto"` | `auto` (system language), `tr` or `en` |
+| `theme` | `"dark"` | `dark`, `light` or `auto` (system color scheme); also in the ▦ menu |
+| `view` | `"grid"` | `grid`, `compact` or `list` |
+| `sort` | `"favorites"` | `favorites`, `name`, `usage` or `manual` (drag-and-drop ordering) |
+| `minimize_to_tray` | `true` | Keep running in the system tray when the window is closed |
+| `reboot_target` | `""` | Boot entry name of the other OS (detected automatically if empty) |
 | `check_updates` | `true` | Check for a new version at startup (at most every 6 hours) |
 
 ## 8. Project layout

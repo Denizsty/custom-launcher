@@ -12,6 +12,16 @@ Her öğe için ayrı `linux` / `windows` profili tanımlanır; açılışta akt
 - **Çekirdek:** Yalnızca standart kütüphane. Config, süreç motoru ve CLI, PySide6 olmadan da çalışır.
 - **İki dil:** Türkçe ve İngilizce. Üst çubuktaki 🌐 butonundan, `--lang en` ile ya da `settings.json` → `"language"` ile değiştirilir.
 
+### Öne çıkanlar
+- **JSON yazmadan ekleme:** **＋** menüsünden form ile öğe ekleyin; kurulu programları (`.desktop`, flatpak, snap / Başlat menüsü) veya **Steam, Heroic, Lutris** oyunlarını tek tıkla içe aktarın. Diğer işletim sisteminin diskindeki oyunlar `${WIN_C}/…` yoluyla eklenir.
+- **Gerçek ikonlar ve Steam kapakları**, Windows'ta exe ikonları.
+- **Hızlı başlatıcı** (`Ctrl+K` veya sistem kısayolu): yazın, Enter'a basın. Launcher **sistem tepsisinde** çalışmaya devam eder.
+- **⏻ Diğer işletim sistemine geç:** UEFI'de yalnızca bir sonraki açılışı ayarlayıp yeniden başlatır.
+- **Modlar (gruplar):** "Oyun modu" gibi birden çok uygulamayı sırayla tek tıkla başlatın / durdurun.
+- **Canlı CPU/RAM**, 14 günlük kullanım grafiği, **sunucu sağlık kontrolü** ve otomatik yeniden başlatma.
+- **Otomatik yedekler**, zip ile dışa/içe aktarma, yapılandırmayı iki işletim sisteminin ortak diskinde kullanma.
+- **Açık/koyu tema**, ızgara/kompakt/liste görünümü, sürükle-bırak sıralama, uygulama içi güncelleme.
+
 ---
 
 ## 1. Kurulum
@@ -69,8 +79,17 @@ Launcher en fazla 6 saatte bir yalnızca GitHub API'sine (`api.github.com`) son 
 | `custom-launcher --where` | Yapılandırma dizinini yazdırır |
 | `custom-launcher --lang en` | Arayüz dilini zorlar (`tr` / `en`) |
 | `custom-launcher --update` | Yeni sürümü denetler ve kurar |
+| `custom-launcher --quick` | Hızlı başlatıcıyı açar (launcher açıksa isteği ona iletir) |
+| `custom-launcher --reboot-other` | Diğer işletim sistemine yeniden başlatır (`--yes` ile onay sormaz) |
 
-**Kısayollar:** `Ctrl+F` arama · `Esc` aramayı temizle · `F5` yeniden yükle · `Ctrl+L` log paneli.
+**Kısayollar:** `Ctrl+K` hızlı başlatıcı · `Ctrl+N` yeni öğe · `Ctrl+F` arama · `Esc` aramayı temizle · `F5` yeniden yükle · `Ctrl+L` log paneli.
+
+**Hızlı başlatıcıyı genel bir kısayola atamak** (ör. `Super+Space`) için komut olarak `custom-launcher --quick` girin:
+- KDE: Sistem Ayarları → Klavye → Kısayollar → Yeni → Komut
+- GNOME: Ayarlar → Klavye → Özel Kısayollar
+- Windows: masaüstü kısayoluna sağ tık → Özellikler → Kısayol tuşu (hedef: `CustomLauncher.exe --quick`)
+
+Pencereyi kapatınca launcher **sistem tepsisinde** çalışmaya devam eder (`"minimize_to_tray": false` ile kapatılır). Tamamen çıkmak için tepsi menüsünden **Çıkış**'ı seçin.
 Kartlara sağ tıklayınca şu seçenekler çıkar: Önizle (dry-run), hedef klasörünü aç, favori, log.
 
 ### Kart durumları
@@ -85,8 +104,13 @@ Kartlara sağ tıklayınca şu seçenekler çıkar: Önizle (dry-run), hedef kla
 
 ## 3. Yeni uygulama ekleme
 
-Üst çubuktaki **⚙** menüsü `apps.json`'u düzenleyicide açar. Kartlardaki ⚙ butonu doğrudan o öğenin satırına gider.
-Dosyayı kaydettiğiniz anda launcher yeniden yükler ve doğrular.
+**En kolayı, üst çubuktaki ＋ menüsü:**
+- **Yeni öğe…** — form. Dosya seçerken diğer işletim sisteminin diskindeki yollar otomatik olarak `${WIN_C}/…` biçimine çevrilir.
+- **Kurulu programları tara…** — Linux'ta `.desktop` dosyaları (flatpak/snap dahil), Windows'ta Başlat menüsü.
+- **Oyun kütüphanelerini tara…** — Steam (iki sistemin diskleri dahil), Heroic (Epic/GOG), Lutris; kapak görselleriyle.
+- Listede zaten olan bir program diğer işletim sisteminden taranırsa yeni kart açılmaz, mevcut karta o sistemin profili eklenir.
+
+Kartlara sağ tıklayıp **Düzenle / Çoğalt / Sil** seçilebilir. Elle düzenlemek isterseniz **⚙** menüsü `apps.json`'u düzenleyicide açar; kaydettiğiniz anda launcher yeniden yükler ve doğrular. JSON yapısı:
 
 ```jsonc
 {
@@ -110,7 +134,11 @@ Dosyayı kaydettiğiniz anda launcher yeniden yükler ve doğrular.
       "require_mount": "WIN_C",                // sürücü takma adı veya bağlama noktası yolu
       "check_path": "${WIN_C}/Games/Minecraft",// başlatmadan önce var olması gereken yol
       "interpreter": null,                     // ör. "wine", "python3", "pwsh -File"
-      "timeout": null                          // saniye; aşılırsa süreç sonlandırılır
+      "timeout": null,                         // saniye; aşılırsa süreç sonlandırılır
+      "restart_on_crash": false,               // hata koduyla kapanırsa yeniden başlat (en fazla 3 kez)
+      "health": {                              // sunucular için: port veya url denetlenir
+        "port": 25565, "interval": 10, "grace": 5, "restart": true, "max_restarts": 3
+      }
     },
     "windows": {
       "type": "executable",
@@ -131,6 +159,16 @@ Dosyayı kaydettiğiniz anda launcher yeniden yükler ve doğrular.
 - `_` ile başlayan alanlar (`"_not": "..."`) yorum kabul edilir ve yok sayılır.
 - Hatalı bir öğe atlanır, diğerleri yüklenir. Hata şeridindeki **Ayrıntılar** butonu satır ve alan bazında ne yanlış olduğunu gösterir.
 - Launcher, `LAUNCHER_ITEM_ID`, `LAUNCHER_OS` ve `LAUNCHER_LANG` ortam değişkenlerini her sürece verir.
+- `"autostart": true` olan öğeler launcher açılınca başlatılır (tehlikeli komut içerenler hariç).
+- `"icon"`: emoji, resim dosyası (`.png/.jpg/.svg/.ico`) veya Linux ikon teması adı (`org.vinegarhq.Sober`).
+
+**Modlar (gruplar):** ＋ → **Yeni grup** ile ya da `apps.json`'da:
+```json
+"groups": [ { "id": "oyun-modu", "name": "Oyun modu", "icon": "🎮", "items": ["discord", "steam", "obs"], "delay": 2 } ]
+```
+Modlar kartların üstündeki bantta görünür: tıklayınca öğeleri sırayla başlatır, çalışıyorsa durdurur.
+
+**Diğer işletim sistemine geçiş (⏻):** Linux'ta `efibootmgr` ile Windows Boot Manager kaydı, Windows'ta `bcdedit` ile Linux kaydı (ubuntu, grub, fedora…) bulunur ve **yalnızca bir sonraki açılış** ayarlanır; kalıcı önyükleme sırası değişmez. Yönetici parolası veya UAC izni istenir. Kayıt bulunamazsa `settings.json` → `"reboot_target"` alanına kaydın adını yazın.
 
 ## 4. Dual-boot disk yollarını yapılandırma
 
@@ -172,6 +210,8 @@ UUID=XXXXXXXXXXXXXXXX  /mnt/windows  ntfs3  uid=1000,gid=1000,nofail,noatime  0 
 - **Yedekleme:** Hatasız yüklenen her `apps.json`, `apps.json.bak` olarak saklanır. Dosya bozulursa yedekten açılır ve config **salt-okunur** olur (bozuk dosyanızın üzerine yazılmaz). Yedek de yoksa `apps.example.json` kullanılır.
 - **Atomik yazma:** Favori değişiklikleri geçici dosya + `os.replace` ile yazılır, yarım kalan dosya oluşmaz.
 - **Tehlikeli komut onayı:** `rm -r`, `sudo`, `mkfs`, `dd of=/dev`, `curl | sh`, `format`, `del /s`, `rd /s`, `Remove-Item -Recurse`, `diskpart`, `bcdedit` ve benzeri kalıplar pre/ana/post komutlarında aranır. Bulunursa çalıştırmadan önce açık onay istenir (`confirm_dangerous`). Bu yanlışlıkları yakalamak için bir uyarı katmanıdır, sandbox değildir.
+- **Otomatik yedekler:** `apps.json` her değiştiğinde `data/backups/` altına bir kopya alınır (son 30). ⚙ → **Yedekler / geri yükle** ile eski bir hâle dönülür; ⚙ → **Dışa / İçe aktar (zip)** ile taşınır.
+- **Ortak disk:** ⚙ → **Yapılandırmayı ortak diske taşı** ile config ve veriler bir klasöre (ör. iki sistemin de okuyabildiği NTFS/exFAT disk) taşınır. Diğer işletim sisteminde de aynı klasör seçilirse iki sistem aynı listeyi kullanır.
 - **Dry-run:** Üst çubuktaki onay kutusu, `--dry-run` bayrağı ya da `settings.dry_run` ile açılır. Hiçbir şey çalıştırılmaz; çözülmüş yollar, ortam değişkenleri ve adımlar gösterilir.
 
 ## 6. Loglar ve istatistikler
@@ -201,6 +241,11 @@ Steam ile başlatılan oyunlarda takip edilen süreç `steam` komutudur, oyunun 
 | `shell_linux` | `/bin/bash` | `command` türü ve pre/post komutları için kabuk |
 | `hide_unsupported` | `true` | Aktif OS için profili olmayan kartları gizle. Üst çubuktaki "N gizli" butonu geçici olarak gösterir. |
 | `language` | `"auto"` | `auto` (sistem dili), `tr` veya `en` |
+| `theme` | `"dark"` | `dark`, `light` veya `auto` (sistem renk şeması); ▦ menüsünden de değişir |
+| `view` | `"grid"` | `grid`, `compact` veya `list` |
+| `sort` | `"favorites"` | `favorites`, `name`, `usage` veya `manual` (kartları sürükle-bırakla sıralama) |
+| `minimize_to_tray` | `true` | Pencere kapatılınca sistem tepsisinde çalışmaya devam et |
+| `reboot_target` | `""` | Diğer işletim sisteminin önyükleme kaydı adı (boşsa otomatik bulunur) |
 | `check_updates` | `true` | Açılışta yeni sürümü denetle (en fazla 6 saatte bir) |
 
 ## 8. Klasör yapısı

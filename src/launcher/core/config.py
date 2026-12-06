@@ -12,8 +12,11 @@ Dayanıklılık stratejisi:
 
 from __future__ import annotations
 
+import copy
 import hashlib
 import json
+import re
+import unicodedata
 import os
 import shutil
 import tempfile
@@ -24,8 +27,8 @@ from typing import Any
 
 from ..i18n import _
 from .errors import ConfigError
-from .models import AppItem, Settings
-from .schema import APPS_ROOT_SCHEMA, ITEM_SCHEMA, SETTINGS_SCHEMA, validate
+from .models import AppItem, Group, Settings
+from .schema import APPS_ROOT_SCHEMA, GROUP_SCHEMA, ITEM_SCHEMA, SETTINGS_SCHEMA, validate
 
 DEFAULT_SETTINGS: dict[str, Any] = {
     "drives": {},
@@ -41,6 +44,11 @@ DEFAULT_SETTINGS: dict[str, Any] = {
     "hide_unsupported": True,
     "language": "auto",
     "check_updates": True,
+    "theme": "dark",
+    "view": "grid",
+    "sort": "favorites",
+    "minimize_to_tray": True,
+    "reboot_target": "",
 }
 
 # json modülünün hata mesajlarının daha anlaşılır karşılıkları: (Türkçe, İngilizce)
@@ -73,9 +81,18 @@ def _tr_json_error(exc: json.JSONDecodeError) -> str:
     return _("satır {l}, sütun {c}: {m}", "line {l}, column {c}: {m}", l=exc.lineno, c=exc.colno, m=msg)
 
 
+def slugify(text: str) -> str:
+    """'Counter-Strike 2' → 'counter-strike-2' (kimlik üretimi için, Türkçe karakterler sadeleşir)."""
+    text = text.replace("ı", "i").replace("İ", "i")
+    text = unicodedata.normalize("NFKD", text).encode("ascii", "ignore").decode()
+    text = re.sub(r"[^a-z0-9]+", "-", text.lower()).strip("-")
+    return text[:48].strip("-")
+
+
 @dataclass
 class LoadResult:
     items: list[AppItem] = field(default_factory=list)
+    groups: list[Group] = field(default_factory=list)
     errors: list[str] = field(default_factory=list)
     warnings: list[str] = field(default_factory=list)
     source: str = "primary"  # primary | backup | example | empty
@@ -177,6 +194,9 @@ class ConfigManager:
         items, item_errors = self._parse_items(data)
         result.items = items
         result.errors.extend(item_errors)
+        groups, group_msgs = self._parse_groups(data, {i.id for i in items})
+        result.groups = groups
+        result.warnings.extend(group_msgs)
 
         self._raw_apps = data
         self._read_only = result.read_only
@@ -207,6 +227,152 @@ class ConfigManager:
             items.append(AppItem.from_dict(raw))
         return items, errors
 
+    def _parse_groups(self, data: dict[str, Any], item_ids: set[str]) -> tuple[list[Group], list[str]]:
+        groups: list[Group] = []
+        msgs: list[str] = []
+        for idx, raw in enumerate(data.get("groups") or []):
+            errs = validate(raw, GROUP_SCHEMA, f"groups[{idx}]")
+            if errs:
+                msgs.append(_("Grup #{n} atlandı: {e}", "Group #{n} skipped: {e}", n=idx + 1, e="; ".join(map(str, errs))))
+                continue
+            group = Group.from_dict(raw)
+            missing = [i for i in group.items if i not in item_ids]
+            if missing:
+                msgs.append(_("'{g}' grubunda bulunmayan öğeler yok sayıldı: {m}",
+                              "Unknown items ignored in group '{g}': {m}", g=group.name, m=", ".join(missing)))
+                group.items = [i for i in group.items if i in item_ids]
+            groups.append(group)
+        return groups, msgs
+
+    # ------------------------------------------------------------------ #
+    # Öğe ve grup düzenleme (arayüzdeki editör, tarayıcı, sürükle-bırak)
+    # ------------------------------------------------------------------ #
+    def _require_writable(self) -> dict[str, Any]:
+        if self._read_only or self._raw_apps is None:
+            raise ConfigError(
+                _("Yapılandırma kaydedilemedi", "Configuration could not be saved"),
+                _("apps.json şu anda hatalı; launcher yedekten çalışıyor.",
+                  "apps.json currently has errors; the launcher is running from a backup."),
+                _("Önce apps.json'daki hatayı düzeltin.", "Fix the error in apps.json first."),
+                code="read_only",
+            )
+        return self._raw_apps
+
+    def _write(self) -> None:
+        try:
+            atomic_write_json(self.apps_path, self._raw_apps)
+        except OSError as exc:
+            raise ConfigError(_("apps.json yazılamadı", "Could not write apps.json"), str(exc),
+                              code="write_failed") from exc
+
+    def raw_item(self, item_id: str) -> dict[str, Any] | None:
+        """Editör için öğenin ham JSON kopyası (bilinmeyen/yorum alanları dahil)."""
+        with self._lock:
+            for raw in (self._raw_apps or {}).get("items", []):
+                if isinstance(raw, dict) and raw.get("id") == item_id:
+                    return copy.deepcopy(raw)
+        return None
+
+    def raw_group(self, group_id: str) -> dict[str, Any] | None:
+        with self._lock:
+            for raw in (self._raw_apps or {}).get("groups", []):
+                if isinstance(raw, dict) and raw.get("id") == group_id:
+                    return copy.deepcopy(raw)
+        return None
+
+    def existing_ids(self, key: str = "items") -> set[str]:
+        return {r.get("id") for r in (self._raw_apps or {}).get(key, []) if isinstance(r, dict)}
+
+    def unique_id(self, base: str, key: str = "items") -> str:
+        base = slugify(base) or "oge"
+        taken = self.existing_ids(key)
+        if base not in taken:
+            return base
+        n = 2
+        while f"{base}-{n}" in taken:
+            n += 1
+        return f"{base}-{n}"
+
+    def _check_raw(self, raw: dict[str, Any], schema: dict[str, Any], label: str) -> None:
+        errs = validate(raw, schema, label)
+        if errs:
+            raise ConfigError(_("Geçersiz değerler", "Invalid values"), "\n".join(f"• {e}" for e in errs), code="invalid")
+
+    def add_items(self, raws: list[dict[str, Any]]) -> list[str]:
+        """Yeni öğeler ekler (kimlik çakışırsa -2, -3… eklenir); eklenen kimlikleri döndürür."""
+        with self._lock:
+            data = self._require_writable()
+            added: list[str] = []
+            for raw in raws:
+                raw = copy.deepcopy(raw)
+                raw["id"] = self.unique_id(raw.get("id") or raw.get("name", ""))
+                self._check_raw(raw, ITEM_SCHEMA, raw["id"])
+                data.setdefault("items", []).append(raw)
+                added.append(raw["id"])
+            self._write()
+            return added
+
+    def update_item(self, item_id: str, raw: dict[str, Any]) -> None:
+        with self._lock:
+            data = self._require_writable()
+            self._check_raw(raw, ITEM_SCHEMA, raw.get("id", item_id))
+            items = data.setdefault("items", [])
+            if raw["id"] != item_id and raw["id"] in self.existing_ids():
+                raise ConfigError(_("Bu kimlik zaten kullanılıyor", "This id is already in use"), raw["id"], code="dup")
+            for idx, cur in enumerate(items):
+                if isinstance(cur, dict) and cur.get("id") == item_id:
+                    items[idx] = raw
+                    break
+            else:
+                raise ConfigError(_("Öğe bulunamadı", "Item not found"), item_id)
+            if raw["id"] != item_id:  # gruplardaki referansları da güncelle
+                for g in data.get("groups", []):
+                    g["items"] = [raw["id"] if i == item_id else i for i in g.get("items", [])]
+            self._write()
+
+    def delete_item(self, item_id: str) -> None:
+        with self._lock:
+            data = self._require_writable()
+            data["items"] = [r for r in data.get("items", []) if not (isinstance(r, dict) and r.get("id") == item_id)]
+            for g in data.get("groups", []):
+                g["items"] = [i for i in g.get("items", []) if i != item_id]
+            self._write()
+
+    def move_item(self, item_id: str, before_id: str | None) -> None:
+        """Öğeyi before_id'nin önüne (None ise sona) taşır — elle sıralama için."""
+        with self._lock:
+            data = self._require_writable()
+            items = data.get("items", [])
+            moving = next((r for r in items if isinstance(r, dict) and r.get("id") == item_id), None)
+            if moving is None or item_id == before_id:
+                return
+            items.remove(moving)
+            idx = next((n for n, r in enumerate(items) if isinstance(r, dict) and r.get("id") == before_id), len(items))
+            items.insert(idx, moving)
+            self._write()
+
+    def save_group(self, raw: dict[str, Any], old_id: str | None = None) -> str:
+        with self._lock:
+            data = self._require_writable()
+            if not raw.get("id"):
+                raw["id"] = self.unique_id(raw.get("name", "grup"), "groups")
+            self._check_raw(raw, GROUP_SCHEMA, raw["id"])
+            groups = data.setdefault("groups", [])
+            for idx, cur in enumerate(groups):
+                if cur.get("id") == (old_id or raw["id"]):
+                    groups[idx] = raw
+                    break
+            else:
+                groups.append(raw)
+            self._write()
+            return raw["id"]
+
+    def delete_group(self, group_id: str) -> None:
+        with self._lock:
+            data = self._require_writable()
+            data["groups"] = [g for g in data.get("groups", []) if g.get("id") != group_id]
+            self._write()
+
     def _update_backup(self) -> None:
         try:
             cur = self.apps_path.read_bytes()
@@ -225,14 +391,7 @@ class ConfigManager:
     def set_favorite(self, item_id: str, value: bool) -> None:
         """Favori durumunu apps.json'a yazar (diğer alanlar/yorumlar korunur)."""
         with self._lock:
-            if self._read_only or self._raw_apps is None:
-                raise ConfigError(
-                    _("Yapılandırma kaydedilemedi", "Configuration could not be saved"),
-                    _("apps.json şu anda hatalı; launcher yedekten çalışıyor.",
-                      "apps.json currently has errors; the launcher is running from a backup."),
-                    _("Önce apps.json'daki hatayı düzeltin.", "Fix the error in apps.json first."),
-                    code="read_only",
-                )
+            self._require_writable()
             for raw in self._raw_apps.get("items", []):
                 if isinstance(raw, dict) and raw.get("id") == item_id:
                     raw["favorite"] = value

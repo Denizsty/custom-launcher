@@ -57,6 +57,10 @@ def main() -> int:
     parser.add_argument("--root", type=Path, default=None,
                         help=_("Yapılandırma kök dizini (config/ ve data/ burada). Varsayılan: kullanıcı dizini",
                                "Configuration root (holds config/ and data/). Default: user directory"))
+    parser.add_argument("--quick", action="store_true",
+                        help=_("Hızlı başlatıcıyı aç (sistem kısayoluna atayın)", "Open the quick launcher (bind it to a system shortcut)"))
+    parser.add_argument("--reboot-other", action="store_true",
+                        help=_("Diğer işletim sistemine yeniden başlat", "Reboot into the other operating system"))
     parser.add_argument("--update", action="store_true",
                         help=_("Yeni sürümü denetle ve kur", "Check for and install a new version"))
     parser.add_argument("--lang", choices=LANGUAGES, help=_("Arayüz dili (tr/en)", "Interface language (tr/en)"))
@@ -72,6 +76,10 @@ def main() -> int:
     if args.where:
         print(root)
         return 0
+    if args.reboot_other:
+        from launcher import cli
+
+        return cli.cmd_reboot_other(root, APP_DIR, args.yes)
     if args.update:
         from launcher import cli
 
@@ -92,4 +100,4 @@ def main() -> int:
                 "Could not start the GUI: PySide6 not found ({e}).\nInstall: pip install PySide6   (or install.sh / install.ps1)",
                 e=exc), file=sys.stderr)
         return 1
-    return run_gui(root, APP_DIR, dry_run=args.dry_run)
+    return run_gui(root, APP_DIR, dry_run=args.dry_run, quick=args.quick)

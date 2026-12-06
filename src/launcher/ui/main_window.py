@@ -3,16 +3,21 @@
 from __future__ import annotations
 
 import hashlib
+import shutil
+import threading
+import time
 import logging
 import os
 import unicodedata
 from pathlib import Path
 
-from PySide6.QtCore import QFileSystemWatcher, Qt, QTimer
-from PySide6.QtGui import QCloseEvent, QIcon, QKeySequence, QShortcut
+from PySide6.QtCore import QFileSystemWatcher, QObject, Qt, QTimer, Signal
+from PySide6.QtGui import QActionGroup, QCloseEvent, QIcon, QKeySequence, QShortcut
 from PySide6.QtWidgets import (
+    QApplication,
     QCheckBox,
     QDialog,
+    QFileDialog,
     QFrame,
     QHBoxLayout,
     QLabel,
@@ -25,6 +30,7 @@ from PySide6.QtWidgets import (
     QPushButton,
     QScrollArea,
     QSplitter,
+    QSystemTrayIcon,
     QToolButton,
     QVBoxLayout,
     QWidget,
@@ -41,10 +47,32 @@ from .bridge import RunnerBridge
 from .card import AppCard
 from .dialogs import PlanDialog, confirm_dangerous, show_error, show_messages
 from .flow_layout import FlowLayout
+from ..core.games import scan_games
+from ..core.scanner import scan_installed
+from .editor import ItemEditorDialog
 from .log_panel import LogPanel
+from ..core.bootswitch import (
+    explain_windows_result,
+    find_windows_entry,
+    linux_reboot_command,
+    windows_reboot_command,
+    windows_reboot_script,
+)
+from .groups import GroupDialog
+from ..core import backup
+from ..core.monitor import UsageSampler, check_health
+from .quick import QuickLauncher
+from .backup_dialog import BackupDialog
+from .stats import StatsDialog
+from .theme import apply_theme
+from .scan_dialog import ScanDialog
 from .update import UpdateController, restart_app
 
 log = logging.getLogger("launcher.ui")
+
+
+class _UiSignals(QObject):
+    health = Signal(str, bool, str)   # öğe, sağlıklı mı, açıklama
 
 _STATUS_HINTS = {  # strings modülündeki anahtarlar (aktif dilde çözülür)
     Status.MISSING: "HINT_MISSING",
@@ -66,6 +94,9 @@ class MainWindow(QMainWindow):
         super().__init__()
         self.bridge = RunnerBridge()
         self.ctx = AppContext(root, self.bridge.callbacks(), app_dir=app_dir)
+        AppCard.os_name = self.ctx.os_name
+        AppCard.resolve_target = self._resolve_target
+        self._group_queue: list[str] = []
         self.cards: dict[str, AppCard] = {}
         self.dry_run = dry_run or self.ctx.settings.dry_run
         self.category_filter: str | None = None
@@ -83,6 +114,25 @@ class MainWindow(QMainWindow):
         self.refresh_timer = QTimer(self)
         self.refresh_timer.timeout.connect(self._refresh_statuses)
         self.refresh_timer.start(int(self.ctx.settings.status_refresh_seconds * 1000))
+
+        # Canlı kaynak kullanımı ve sunucu sağlık kontrolleri
+        self._sampler = UsageSampler()
+        self._health: dict[str, dict] = {}
+        self._restarts: dict[str, int] = {}
+        self._pending_restart: set[str] = set()
+        self._ui_signals = _UiSignals()
+        self._ui_signals.health.connect(self._on_health_result)
+        self.monitor_timer = QTimer(self)
+        self.monitor_timer.timeout.connect(self._monitor_tick)
+        self.monitor_timer.start(2000)
+        QTimer.singleShot(1500, self._autostart)
+
+        self._quitting = False
+        self.quick = QuickLauncher(self)
+        self.quick.launch.connect(self.request_start)
+        self.quick.launch_group.connect(self.launch_group)
+        self.tray: QSystemTrayIcon | None = None
+        self._setup_tray()
 
         self.updates = UpdateController(self, self.update_btn, self.ctx.app_dir, self.ctx.data_dir,
                                         auto_check=self.ctx.settings.check_updates)
@@ -136,6 +186,19 @@ class MainWindow(QMainWindow):
         search_icon = self.ctx.app_dir / "assets" / "icons" / "search.svg"
         if search_icon.exists():
             self.search.addAction(QIcon(str(search_icon)), QLineEdit.ActionPosition.LeadingPosition)
+        # Ekle menüsü: elle, kurulu programlardan, oyun kütüphanelerinden, grup
+        self.add_btn = QToolButton()
+        self.add_btn.setText("＋")
+        self.add_btn.setObjectName("AddButton")
+        self.add_btn.setToolTip(T.ADD_TIP)
+        self.add_btn.setPopupMode(QToolButton.ToolButtonPopupMode.InstantPopup)
+        add_menu = QMenu(self.add_btn)
+        add_menu.addAction(T.ADD_NEW, self.new_item)
+        add_menu.addAction(T.ADD_SCAN_PROGRAMS, lambda: self.scan_items("programs"))
+        add_menu.addAction(T.ADD_SCAN_GAMES, lambda: self.scan_items("games"))
+        add_menu.addSeparator()
+        add_menu.addAction(T.ADD_GROUP, lambda: self.edit_group(None))
+        self.add_btn.setMenu(add_menu)
         self.fav_btn = QToolButton()
         self.fav_btn.setText(T.FAVORITES_ONLY)
         self.fav_btn.setCheckable(True)
@@ -148,6 +211,15 @@ class MainWindow(QMainWindow):
         self.dry_cb.setChecked(self.dry_run)
         self.reload_btn = QPushButton(T.RELOAD)
         self.reload_btn.setToolTip(T.RELOAD_TIP)
+        # Görünüm menüsü: ızgara/kompakt/liste, sıralama, tema (anında uygulanır, settings.json'a kaydedilir)
+        self.view_btn = QToolButton()
+        self.view_btn.setText("▦")
+        self.view_btn.setToolTip(T.VIEW_TIP)
+        self.view_btn.setPopupMode(QToolButton.ToolButtonPopupMode.InstantPopup)
+        self.view_menu = QMenu(self.view_btn)
+        self.view_menu.aboutToShow.connect(self._fill_view_menu)
+        self.view_btn.setMenu(self.view_menu)
+
         # Yapılandırma menüsü: apps.json / settings.json / yapılandırma klasörü
         self.cfg_btn = QToolButton()
         self.cfg_btn.setText("⚙")
@@ -158,6 +230,13 @@ class MainWindow(QMainWindow):
         cfg_menu.addAction(T.OPEN_SETTINGS_ACTION, self._open_settings)
         cfg_menu.addSeparator()
         cfg_menu.addAction(T.OPEN_CONFIG_DIR, lambda: self._safe_open(str(self.ctx.config.config_dir)))
+        cfg_menu.addSeparator()
+        cfg_menu.addAction(T.ST_MENU, self.show_stats)
+        cfg_menu.addSeparator()
+        cfg_menu.addAction(T.BK_MENU, self.show_backups)
+        cfg_menu.addAction(T.BK_EXPORT, self.export_config)
+        cfg_menu.addAction(T.BK_IMPORT, self.import_config)
+        cfg_menu.addAction(T.BK_MOVE, self.move_config_location)
         self.cfg_btn.setMenu(cfg_menu)
         self.log_toggle = QToolButton()
         self.log_toggle.setText(T.LOG_TOGGLE)
@@ -176,21 +255,30 @@ class MainWindow(QMainWindow):
             act.triggered.connect(lambda _c=False, c=code: self._change_language(c))
         self.lang_btn.setMenu(lang_menu)
         self.update_btn = QToolButton()
+        other = "windows" if self.ctx.os_name == "linux" else "linux"
+        self.power_btn = QToolButton()
+        self.power_btn.setText("⏻")
+        self.power_btn.setObjectName("PowerButton")
+        self.power_btn.setToolTip(T.BOOT_TIP.format(o=OS_LABELS[other]))
+        self.power_btn.clicked.connect(self.reboot_to_other_os)
         h.addWidget(logo)
         h.addLayout(title_box)
         h.addSpacing(10)
         h.addWidget(self.os_badge)
         h.addStretch(1)
         h.addWidget(self.search)
+        h.addWidget(self.add_btn)
         h.addWidget(self.fav_btn)
         h.addWidget(self.hidden_btn)
         h.addSpacing(8)
         h.addWidget(self.dry_cb)
         h.addWidget(self.reload_btn)
+        h.addWidget(self.view_btn)
         h.addWidget(self.cfg_btn)
         h.addWidget(self.log_toggle)
         h.addWidget(self.lang_btn)
         h.addWidget(self.update_btn)
+        h.addWidget(self.power_btn)
         outer.addWidget(header)
 
         # --- Dry-run ve hata şeritleri ---
@@ -254,6 +342,13 @@ class MainWindow(QMainWindow):
         section.addStretch(1)
         cl.addLayout(section)
 
+        self.group_band = QWidget()
+        self.group_band.setObjectName("RecentBand")
+        self.group_layout = QHBoxLayout(self.group_band)
+        self.group_layout.setContentsMargins(0, 0, 0, 0)
+        self.group_layout.setSpacing(6)
+        cl.addWidget(self.group_band)
+
         self.recent_band = QWidget()
         self.recent_band.setObjectName("RecentBand")
         self.recent_layout = QHBoxLayout(self.recent_band)
@@ -294,6 +389,8 @@ class MainWindow(QMainWindow):
         QShortcut(QKeySequence("F5"), self, activated=self.reload_config)
         QShortcut(QKeySequence("Escape"), self, activated=self.search.clear)
         QShortcut(QKeySequence("Ctrl+L"), self, activated=self.log_toggle.toggle)
+        QShortcut(QKeySequence("Ctrl+K"), self, activated=self.open_quick)
+        QShortcut(QKeySequence("Ctrl+N"), self, activated=self.new_item)
 
     def _connect(self) -> None:
         self.search.textChanged.connect(self._apply_filters)
@@ -338,6 +435,10 @@ class MainWindow(QMainWindow):
                 card.favorite_toggled.connect(self.toggle_favorite)
                 card.preview_requested.connect(lambda i: self.request_start(i, force_preview=True))
                 card.open_folder_requested.connect(self.open_target_folder)
+                card.edit_requested.connect(self.edit_item)
+                card.duplicate_requested.connect(self.duplicate_item)
+                card.delete_requested.connect(self.delete_item)
+                card.drop_requested.connect(self.move_item)
                 self.cards[item.id] = card
             else:
                 card.set_item(item)
@@ -350,6 +451,7 @@ class MainWindow(QMainWindow):
         self._rebuild_drive_labels()
         self._refresh_statuses()
         self._refresh_recent()
+        self._refresh_groups()
         self._apply_filters()
 
     def _supported(self, item) -> bool:
@@ -422,7 +524,18 @@ class MainWindow(QMainWindow):
 
     def _apply_filters(self) -> None:
         words = fold(self.search.text()).split()
-        ordered = sorted(self.ctx.items, key=lambda i: (not i.favorite, fold(i.name)))
+        sort = self.ctx.settings.sort
+        if sort == "manual":
+            ordered = list(self.ctx.items)  # apps.json sırası (sürükle-bırakla değişir)
+        elif sort == "name":
+            ordered = sorted(self.ctx.items, key=lambda i: fold(i.name))
+        elif sort == "usage":
+            ordered = sorted(self.ctx.items, key=lambda i: (-self.ctx.history.get(i.id).count, fold(i.name)))
+        else:
+            ordered = sorted(self.ctx.items, key=lambda i: (not i.favorite, fold(i.name)))
+        AppCard.drag_enabled = sort == "manual"
+        view = self.ctx.settings.view
+        list_width = max(self.scroll.viewport().width() - 14, 600)
         self.flow.clear_items()
         visible = 0
         for item in ordered:
@@ -430,6 +543,7 @@ class MainWindow(QMainWindow):
             show = self._matches(item, words)
             card.setVisible(show)
             if show:
+                card.set_view(view, list_width)
                 self.flow.addWidget(card)
                 visible += 1
         self.flow.invalidate()
@@ -462,6 +576,262 @@ class MainWindow(QMainWindow):
             f=sum(1 for i in self.ctx.items if i.favorite),
             r=len(self.ctx.runner.running_ids()),
         ))
+
+    def _resolve_target(self, item) -> str | None:
+        """Kart ikonları için öğenin aktif OS'teki hedef dosya yolu (çözülemezse None)."""
+        profile = item.profile_for(self.ctx.os_name)
+        if profile is None or profile.type not in ("executable", "script"):
+            return None
+        try:
+            target = self.ctx.resolver.expand_path(profile.target)
+        except LauncherError:
+            return None
+        return target if os.path.isabs(target) else shutil.which(profile.target)
+
+    # ================================================================== #
+    # Gruplar (modlar)
+    # ================================================================== #
+    def _refresh_groups(self) -> None:
+        while self.group_layout.count():
+            w = self.group_layout.takeAt(0).widget()
+            if w:
+                w.deleteLater()
+        groups = self.ctx.groups
+        self.group_band.setVisible(bool(groups))
+        if not groups:
+            return
+        lbl = QLabel(T.GRP_BAND)
+        lbl.setObjectName("RecentLabel")
+        self.group_layout.addWidget(lbl)
+        running = set(self.ctx.runner.running_ids())
+        for group in groups:
+            active = any(i in running for i in group.items)
+            btn = QToolButton()
+            btn.setObjectName("GroupChip")
+            btn.setProperty("active", "true" if active else "false")
+            btn.setText(f"{'■' if active else '▶'}  {group.icon + ' ' if group.icon else ''}{group.name}")
+            btn.setToolTip(T.GRP_TIP.format(n=len(group.items), names=", ".join(
+                self.ctx.items_by_id[i].name for i in group.items if i in self.ctx.items_by_id)))
+            btn.setPopupMode(QToolButton.ToolButtonPopupMode.MenuButtonPopup)
+            menu = QMenu(btn)
+            menu.addAction(T.GRP_START, lambda _=False, g=group.id: self.launch_group(g))
+            menu.addAction(T.GRP_STOP, lambda _=False, g=group.id: self.stop_group(g))
+            menu.addSeparator()
+            menu.addAction(T.MENU_EDIT, lambda _=False, g=group.id: self.edit_group(g))
+            menu.addAction(T.MENU_DELETE, lambda _=False, g=group.id: self._config_write(
+                lambda: self.ctx.config.delete_group(g)))
+            btn.setMenu(menu)
+            btn.clicked.connect(lambda _=False, g=group.id, a=active: self.stop_group(g) if a else self.launch_group(g))
+            self.group_layout.addWidget(btn)
+        self.group_layout.addStretch(1)
+
+    def edit_group(self, group_id: str | None) -> None:
+        raw = self.ctx.config.raw_group(group_id) if group_id else None
+        dlg = GroupDialog(self, raw, self.ctx.items)
+        if dlg.exec() == QDialog.DialogCode.Accepted and dlg.result_raw:
+            self._config_write(lambda: self.ctx.config.save_group(dlg.result_raw, group_id))
+
+    def launch_group(self, group_id: str) -> None:
+        group = next((g for g in self.ctx.groups if g.id == group_id), None)
+        if group is None:
+            return
+        self._log_system(T.GRP_STARTING.format(g=group.name, n=len(group.items)))
+        queue = [i for i in group.items if not self.ctx.runner.is_running(i)]
+
+        def step() -> None:
+            if not queue:
+                self._refresh_groups()
+                return
+            item_id = queue.pop(0)
+            self.request_start(item_id)
+            QTimer.singleShot(int(group.delay * 1000), step)
+
+        step()
+
+    def stop_group(self, group_id: str) -> None:
+        group = next((g for g in self.ctx.groups if g.id == group_id), None)
+        if group is None:
+            return
+        for item_id in group.items:
+            self.ctx.runner.stop(item_id)
+        self._log_system(T.GRP_STOPPING.format(g=group.name))
+
+    # ================================================================== #
+    # Kaynak kullanımı, sağlık kontrolü, otomatik başlatma, istatistik
+    # ================================================================== #
+    def _monitor_tick(self) -> None:
+        now = time.monotonic()
+        running = self.ctx.runner.running_ids()
+        pids = set()
+        for item_id in running:
+            card = self.cards.get(item_id)
+            pid = self.ctx.runner.pid_of(item_id)
+            if card is None or pid is None:
+                continue
+            pids.add(pid)
+            usage = self._sampler.sample(pid)
+            card.set_usage(usage.text() if usage else None)
+            item = self.ctx.items_by_id.get(item_id)
+            profile = item.profile_for(self.ctx.os_name) if item else None
+            health = profile.health if profile else None
+            if not health:
+                continue
+            st = self._health.setdefault(item_id, {"next": now + float(health.get("grace", 5)), "fails": 0, "busy": False})
+            if st["busy"]:
+                continue
+            if now < st["next"]:
+                if st["fails"] == 0 and card.health_badge.isHidden():
+                    card.set_health("wait")
+                continue
+            st["busy"] = True
+
+            def work(i=item_id, h=dict(health)) -> None:
+                ok, msg = check_health(h)
+                self._ui_signals.health.emit(i, ok, msg)
+
+            threading.Thread(target=work, daemon=True, name=f"health-{item_id}").start()
+        self._sampler.forget(pids)
+
+    def _on_health_result(self, item_id: str, ok: bool, msg: str) -> None:
+        st = self._health.get(item_id)
+        card = self.cards.get(item_id)
+        item = self.ctx.items_by_id.get(item_id)
+        profile = item.profile_for(self.ctx.os_name) if item else None
+        if st is None or card is None or profile is None or not profile.health or not self.ctx.runner.is_running(item_id):
+            return
+        health = profile.health
+        st["busy"] = False
+        st["next"] = time.monotonic() + float(health.get("interval", 10))
+        card.set_health("ok" if ok else "bad", msg)
+        if ok:
+            st["fails"] = 0
+            return
+        st["fails"] += 1
+        limit = int(health.get("max_restarts", 3))
+        if health.get("restart") and st["fails"] >= 2 and self._restarts.get(item_id, 0) < limit:
+            self._restarts[item_id] = self._restarts.get(item_id, 0) + 1
+            self.log_panel.append(item_id, "error", T.MON_HEALTH_RESTART.format(m=msg, n=self._restarts[item_id], t=limit))
+            self._pending_restart.add(item_id)
+            self.ctx.runner.stop(item_id)
+
+    def _autostart(self) -> None:
+        for item in self.ctx.items:
+            if not item.autostart or self.ctx.runner.is_running(item.id):
+                continue
+            if not self.ctx.check(item).ok:
+                self.log_panel.append(item.id, "error", T.MON_AUTOSTART_SKIP)
+                continue
+            try:
+                plan = self.ctx.plan(item)
+            except LauncherError:
+                continue
+            if plan.findings or self.dry_run:
+                self.log_panel.append(item.id, "error", T.MON_AUTOSTART_DANGER)
+                continue
+            self.log_panel.append(item.id, "info", T.MON_AUTOSTART)
+            self.ctx.runner.launch(plan)
+
+    # ================================================================== #
+    # Yedekler, dışa/içe aktarma, ortak disk
+    # ================================================================== #
+    def show_backups(self) -> None:
+        dlg = BackupDialog(self, self.ctx.root)
+        if dlg.exec() == QDialog.DialogCode.Accepted and dlg.selected:
+            self._config_write(lambda: backup.restore(self.ctx.root, dlg.selected))
+            self.statusBar().showMessage(T.BK_RESTORED, 5000)
+
+    def export_config(self) -> None:
+        default = str(Path.home() / f"custom-launcher-{time.strftime('%Y%m%d')}.zip")
+        path, _f = QFileDialog.getSaveFileName(self, T.BK_EXPORT, default, "Zip (*.zip)")
+        if not path:
+            return
+        try:
+            n = backup.export_zip(self.ctx.root, Path(path))
+        except OSError as exc:
+            show_error(self, T.BK_EXPORT, LauncherError(T.BK_FAILED, str(exc)))
+            return
+        self.statusBar().showMessage(T.BK_EXPORTED.format(n=n, p=path), 6000)
+
+    def import_config(self) -> None:
+        path, _f = QFileDialog.getOpenFileName(self, T.BK_IMPORT, str(Path.home()), "Zip (*.zip)")
+        if not path:
+            return
+        answer = QMessageBox.question(self, T.BK_IMPORT, T.BK_IMPORT_CONFIRM)
+        if answer != QMessageBox.StandardButton.Yes:
+            return
+        if self._config_write(lambda: backup.import_zip(self.ctx.root, Path(path))):
+            self.statusBar().showMessage(T.BK_IMPORTED, 5000)
+
+    def move_config_location(self) -> None:
+        from .. import paths
+
+        if self.ctx.root == paths.APP_DIR or os.environ.get("CUSTOM_LAUNCHER_HOME"):
+            QMessageBox.information(self, T.BK_MOVE, T.BK_MOVE_PORTABLE.format(p=self.ctx.root))
+            return
+        folder = QFileDialog.getExistingDirectory(self, T.BK_MOVE, str(self.ctx.root))
+        if not folder:
+            return
+        target = Path(folder)
+        if target.name != "CustomLauncher":
+            target = target / "CustomLauncher"
+        answer = QMessageBox.question(self, T.BK_MOVE, T.BK_MOVE_CONFIRM.format(p=target))
+        if answer != QMessageBox.StandardButton.Yes:
+            return
+        try:
+            backup.move_config(self.ctx.root, target, paths.location_pointer())
+        except (OSError, LauncherError) as exc:
+            show_error(self, T.BK_MOVE, exc if isinstance(exc, LauncherError) else LauncherError(T.BK_FAILED, str(exc)))
+            return
+        QMessageBox.information(self, T.BK_MOVE, T.BK_MOVED.format(p=target))
+        restart_app(self)
+
+    # ================================================================== #
+    # Görünüm / sıralama / tema
+    # ================================================================== #
+    def _fill_view_menu(self) -> None:
+        m = self.view_menu
+        m.clear()
+        st = self.ctx.settings
+
+        def section(title: str, key: str, current: str, options: list[tuple[str, str]]) -> None:
+            m.addSection(title)
+            group = QActionGroup(m)
+            for value, label in options:
+                act = m.addAction(label)
+                act.setCheckable(True)
+                act.setChecked(value == current)
+                group.addAction(act)
+                act.triggered.connect(lambda _c=False, k=key, v=value: self._set_view_setting(k, v))
+
+        section(T.VIEW_LAYOUT, "view", st.view, [("grid", T.VIEW_GRID), ("compact", T.VIEW_COMPACT), ("list", T.VIEW_LIST)])
+        section(T.VIEW_SORT, "sort", st.sort, [("favorites", T.SORT_FAVORITES), ("name", T.SORT_NAME),
+                                               ("usage", T.SORT_USAGE), ("manual", T.SORT_MANUAL)])
+        section(T.VIEW_THEME, "theme", st.theme, [("dark", T.THEME_DARK), ("light", T.THEME_LIGHT), ("auto", T.THEME_AUTO)])
+
+    def _set_view_setting(self, key: str, value: str) -> None:
+        try:
+            self.ctx.config.set_setting(key, value)
+        except LauncherError as err:
+            show_error(self, "settings.json", err)
+            return
+        setattr(self.ctx.settings, key, value)
+        self._config_hash = self._hash_config()  # kendi yazdığımız değişiklik için tam yeniden yükleme gerekmez
+        if key == "theme":
+            apply_theme(QApplication.instance(), self.ctx.app_dir, value)
+            for card in self.cards.values():
+                card.set_item(card.item)
+            self.log_panel._rerender()
+        if key == "sort" and value == "manual":
+            self.statusBar().showMessage(T.SORT_MANUAL_HINT, 6000)
+        self._apply_filters()
+
+    def resizeEvent(self, event) -> None:  # noqa: N802
+        super().resizeEvent(event)
+        if self.ctx.settings.view == "list" and hasattr(self, "scroll"):
+            QTimer.singleShot(0, self._apply_filters)
+
+    def show_stats(self) -> None:
+        StatsDialog(self, self.ctx.history, {i.id: i.name for i in self.ctx.items}).exec()
 
     def _refresh_recent(self) -> None:
         while self.recent_layout.count():
@@ -596,6 +966,16 @@ class MainWindow(QMainWindow):
         self.ctx.runner.run_utility(f"mount:{spec.name}", argv)
 
     def _on_utility_done(self, key: str, rc: int, text: str) -> None:
+        if key == "reboot":
+            if rc != 0:
+                if self.ctx.os_name == "windows":
+                    err = explain_windows_result(rc, getattr(self, "_reboot_err_file", Path("-")))
+                else:
+                    err = LauncherError(T.BOOT_FAILED, text or f"exit {rc}",
+                                        T.BOOT_FAILED_HINT, code="reboot")
+                if err:
+                    show_error(self, T.BOOT_TITLE, err)
+            return
         if not key.startswith("mount:"):
             return
         name = key.split(":", 1)[1]
@@ -630,6 +1010,86 @@ class MainWindow(QMainWindow):
         self.cards[item_id].set_item(item)
         self._config_hash = self._hash_config()  # kendi yazdığımız değişiklik için yeniden yükleme yapma
         self._apply_filters()
+
+    # ================================================================== #
+    # Öğe ekleme / düzenleme / silme / sıralama
+    # ================================================================== #
+    def _config_write(self, fn) -> bool:
+        """Yapılandırmayı değiştiren bir işlemi çalıştırır, sonra yeniden yükler."""
+        try:
+            fn()
+        except LauncherError as err:
+            show_error(self, "apps.json", err)
+            return False
+        self.reload_config()
+        return True
+
+    def _open_editor(self, raw: dict | None, title: str) -> dict | None:
+        dlg = ItemEditorDialog(self, raw, self.ctx.settings.drives, self.ctx.os_name, title)
+        return dlg.result_raw if dlg.exec() == QDialog.DialogCode.Accepted else None
+
+    def new_item(self) -> None:
+        raw = self._open_editor(None, T.ED_TITLE_NEW)
+        if raw and self._config_write(lambda: self.ctx.config.add_items([raw])):
+            self.statusBar().showMessage(T.MSG_SAVED.format(n=raw["name"]), 4000)
+
+    def edit_item(self, item_id: str) -> None:
+        raw = self.ctx.config.raw_item(item_id)
+        if raw is None:
+            return
+        new = self._open_editor(raw, T.ED_TITLE_EDIT.format(n=raw.get("name", item_id)))
+        if new and self._config_write(lambda: self.ctx.config.update_item(item_id, new)):
+            self.statusBar().showMessage(T.MSG_SAVED.format(n=new["name"]), 4000)
+
+    def duplicate_item(self, item_id: str) -> None:
+        raw = self.ctx.config.raw_item(item_id)
+        if raw is None:
+            return
+        raw["name"] = f"{raw.get('name', '')} (2)"
+        raw["id"] = self.ctx.config.unique_id(raw.get("id", "oge"))
+        raw.pop("favorite", None)
+        new = self._open_editor(raw, T.ED_TITLE_NEW)
+        if new:
+            self._config_write(lambda: self.ctx.config.add_items([new]))
+
+    def delete_item(self, item_id: str) -> None:
+        item = self.ctx.items_by_id.get(item_id)
+        if item is None:
+            return
+        box = QMessageBox(self)
+        box.setIcon(QMessageBox.Icon.Warning)
+        box.setWindowTitle(T.DEL_TITLE)
+        box.setText(T.DEL_TEXT.format(n=item.name))
+        yes = box.addButton(T.DEL_YES, QMessageBox.ButtonRole.DestructiveRole)
+        box.setDefaultButton(box.addButton(T.DLG_CANCEL, QMessageBox.ButtonRole.RejectRole))
+        box.exec()
+        if box.clickedButton() is yes:
+            self._config_write(lambda: self.ctx.config.delete_item(item_id))
+
+    def move_item(self, item_id: str, before_id: str) -> None:
+        self._config_write(lambda: self.ctx.config.move_item(item_id, before_id))
+
+    def scan_items(self, kind: str) -> None:
+        os_name, drives = self.ctx.os_name, dict(self.ctx.settings.drives)
+        if kind == "games":
+            title, fn = T.SCAN_TITLE_GAMES, (lambda: scan_games(os_name, drives))
+        else:
+            title, fn = T.SCAN_TITLE_PROGRAMS, (lambda: scan_installed(os_name))
+        dlg = ScanDialog(self, title, fn, self.ctx.items, os_name)
+        if dlg.exec() != QDialog.DialogCode.Accepted:
+            return
+
+        def apply() -> None:
+            if dlg.new_items:
+                self.ctx.config.add_items(dlg.new_items)
+            for item_id, profile in dlg.merges.items():
+                raw = self.ctx.config.raw_item(item_id)
+                if raw is not None:
+                    raw.setdefault("profiles", {})[os_name] = profile
+                    self.ctx.config.update_item(item_id, raw)
+
+        if self._config_write(apply):
+            self.statusBar().showMessage(T.MSG_ADDED.format(n=len(dlg.new_items), m=len(dlg.merges)), 6000)
 
     def open_target_folder(self, item_id: str) -> None:
         item = self.ctx.items_by_id.get(item_id)
@@ -704,8 +1164,15 @@ class MainWindow(QMainWindow):
             card.set_running(False, starting=True)
         elif status == Status.RUNNING:
             card.set_running(True)
+            self._health.pop(item_id, None)  # yeni süreç: sağlık kontrolü baştan (bekleme süresiyle)
         else:
             card.set_running(False)
+            card.set_usage(None)
+            card.set_health(None)
+            self._health.pop(item_id, None)
+            if item_id in self._pending_restart:
+                self._pending_restart.discard(item_id)
+                QTimer.singleShot(1500, lambda i=item_id: self.request_start(i))
             card.set_runtime_error(message if status == Status.ERROR else None)
             item = self.ctx.items_by_id.get(item_id)
             if item:
@@ -716,9 +1183,19 @@ class MainWindow(QMainWindow):
         if message:
             self.statusBar().showMessage(T.STATUS_LINE.format(n=name, s=status.label, m=message), 6000)
         self._update_subtitle()
+        if self.ctx.groups:
+            self._refresh_groups()
 
     def _on_error(self, item_id: str, err: LauncherError) -> None:
         name = self.ctx.items_by_id[item_id].name if item_id in self.ctx.items_by_id else item_id
+        item = self.ctx.items_by_id.get(item_id)
+        profile = item.profile_for(self.ctx.os_name) if item else None
+        if err.code == "exit_code" and profile and profile.restart_on_crash and self._restarts.get(item_id, 0) < 3:
+            # Çöktü → sessizce yeniden başlat (en fazla 3 kez)
+            self._restarts[item_id] = self._restarts.get(item_id, 0) + 1
+            self._pending_restart.add(item_id)
+            self.log_panel.append(item_id, "error", T.MON_CRASH_RESTART.format(n=self._restarts[item_id]))
+            return
         box = show_error(self, name, err, modal=False)
         self._maybe_show_log(box, item_id)
 
@@ -804,7 +1281,120 @@ class MainWindow(QMainWindow):
     # ================================================================== #
     # Kapanış
     # ================================================================== #
+    # ================================================================== #
+    # Sistem tepsisi, hızlı başlatıcı, tek örnek mesajları
+    # ================================================================== #
+    def _setup_tray(self) -> None:
+        if not QSystemTrayIcon.isSystemTrayAvailable():
+            return
+        self.tray = QSystemTrayIcon(self.windowIcon() if not self.windowIcon().isNull()
+                                    else QIcon(str(self.ctx.app_dir / "assets" / "icons" / "app.svg")), self)
+        self.tray.setToolTip(T.WINDOW_TITLE)
+        self.tray_menu = QMenu()
+        self.tray_menu.aboutToShow.connect(self._fill_tray_menu)
+        self.tray.setContextMenu(self.tray_menu)
+        self.tray.activated.connect(self._on_tray_activated)
+        self.tray.show()
+
+    def _fill_tray_menu(self) -> None:
+        m = self.tray_menu
+        m.clear()
+        m.addAction(T.TRAY_SHOW, self.show_from_tray)
+        m.addAction(T.TRAY_QUICK, self.open_quick)
+        favs = [i for i in self.ctx.items if i.favorite and i.profile_for(self.ctx.os_name)]
+        if favs:
+            sub = m.addMenu(T.FAVORITES_ONLY)
+            for it in favs[:15]:
+                sub.addAction(it.name, lambda _=False, i=it.id: self.request_start(i))
+        if self.ctx.groups:
+            sub = m.addMenu(T.GRP_BAND.rstrip(":"))
+            for g in self.ctx.groups:
+                sub.addAction(g.name, lambda _=False, gid=g.id: self.launch_group(gid))
+        running = self.ctx.runner.running_ids()
+        if running:
+            sub = m.addMenu(T.TRAY_RUNNING.format(n=len(running)))
+            for rid in running:
+                name = self.ctx.items_by_id[rid].name if rid in self.ctx.items_by_id else rid
+                sub.addAction(f"■ {name}", lambda _=False, i=rid: self.request_stop(i))
+        m.addSeparator()
+        m.addAction(T.TRAY_QUIT, self.quit_app)
+
+    def _on_tray_activated(self, reason) -> None:
+        if reason in (QSystemTrayIcon.ActivationReason.Trigger, QSystemTrayIcon.ActivationReason.DoubleClick):
+            if self.isVisible() and not self.isMinimized():
+                self.hide()
+            else:
+                self.show_from_tray()
+
+    def show_from_tray(self) -> None:
+        self.showNormal()
+        self.raise_()
+        self.activateWindow()
+
+    def open_quick(self) -> None:
+        usage = {i.id: self.ctx.history.get(i.id).count for i in self.ctx.items}
+        self.quick.open(self.ctx.items, self.ctx.groups, usage, self.ctx.os_name, self._resolve_target)
+
+    def handle_instance_message(self, message: str) -> None:
+        """İkinci kez çalıştırılan launcher'dan gelen istek (show / quick)."""
+        if message == "quick":
+            self.open_quick()
+        else:
+            self.show_from_tray()
+
+    def quit_app(self) -> None:
+        self._quitting = True
+        if self.close():
+            QApplication.quit()
+        else:
+            self._quitting = False
+
+    # ================================================================== #
+    # Diğer işletim sistemine yeniden başlat
+    # ================================================================== #
+    def reboot_to_other_os(self) -> None:
+        other = "windows" if self.ctx.os_name == "linux" else "linux"
+        try:
+            if self.ctx.os_name == "linux":
+                entry = find_windows_entry(self.ctx.settings.reboot_target)
+                detail = T.BOOT_ENTRY.format(e=f"Boot{entry.entry_id} — {entry.label}")
+            else:
+                entry = None
+                detail = T.BOOT_ENTRY.format(e=self.ctx.settings.reboot_target or T.BOOT_AUTO)
+        except LauncherError as err:
+            show_error(self, T.BOOT_TITLE, err)
+            return
+        running = self.ctx.runner.running_ids()
+        box = QMessageBox(self)
+        box.setIcon(QMessageBox.Icon.Warning)
+        box.setWindowTitle(T.BOOT_TITLE)
+        box.setText(T.BOOT_CONFIRM.format(o=OS_LABELS[other]))
+        info = detail + "\n\n" + T.BOOT_INFO
+        if running:
+            info += "\n\n" + T.BOOT_RUNNING.format(n=len(running))
+        box.setInformativeText(info)
+        yes = box.addButton(T.BOOT_YES.format(o=OS_LABELS[other]), QMessageBox.ButtonRole.DestructiveRole)
+        box.setDefaultButton(box.addButton(T.DLG_CANCEL, QMessageBox.ButtonRole.RejectRole))
+        box.exec()
+        if box.clickedButton() is not yes:
+            return
+        self._log_system(T.BOOT_STARTING.format(o=OS_LABELS[other]))
+        if self.ctx.os_name == "linux":
+            self.ctx.runner.run_utility("reboot", linux_reboot_command(entry))
+        else:
+            script, err_file = windows_reboot_script(self.ctx.settings.reboot_target)
+            self._reboot_err_file = err_file
+            self.ctx.runner.run_utility("reboot", windows_reboot_command(script))
+
     def closeEvent(self, event: QCloseEvent) -> None:  # noqa: N802
+        if self.tray is not None and self.ctx.settings.minimize_to_tray and not self._quitting:
+            # Kapat → tepsiye küçült (çalışan uygulamalar ve otomatik görevler devam eder)
+            event.ignore()
+            self.hide()
+            if not getattr(self, "_tray_hint_shown", False):
+                self._tray_hint_shown = True
+                self.tray.showMessage(T.WINDOW_TITLE, T.TRAY_HINT, QSystemTrayIcon.MessageIcon.Information, 4000)
+            return
         running = self.ctx.runner.running_ids()
         if not running:
             event.accept()

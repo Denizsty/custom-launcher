@@ -287,3 +287,53 @@ QMessageBox QLabel { background: transparent; color: #e5e7ef; }
 QDialog QPlainTextEdit {
     background: #08090d; border: 1px solid #232939; border-radius: 8px; padding: 6px; color: #c8ccda;
 }
+
+/* ------------------------------------------------------------------ */
+/* v1.3: ekle menüsü, modlar, sağlık, hızlı başlatıcı, formlar          */
+/* ------------------------------------------------------------------ */
+QToolButton#AddButton {
+    background: qlineargradient(x1:0, y1:0, x2:1, y2:1, stop:0 #6366f1, stop:1 #8b5cf6);
+    border: none; color: #ffffff; font-weight: 800; font-size: 12pt; padding: 4px 12px;
+}
+QToolButton#AddButton:hover { background: #7477f5; }
+QToolButton#PowerButton { font-size: 12pt; padding: 4px 10px; }
+QToolButton#PowerButton:hover { background: rgba(244, 63, 94, 0.18); border-color: #f43f5e; color: #ffffff; }
+
+QToolButton#GroupChip {
+    background: #131722; border: 1px solid #232939; border-radius: 14px;
+    padding: 5px 14px; font-size: 9pt; color: #c8ccda; font-weight: 600;
+}
+QToolButton#GroupChip:hover { border-color: #8b5cf6; color: #ffffff; }
+QToolButton#GroupChip[active="true"] { background: rgba(96, 165, 250, 0.16); border-color: #60a5fa; color: #93c5fd; }
+QToolButton#GroupChip::menu-button { border: none; width: 16px; }
+
+#Card[dropTarget="true"] { border: 2px dashed #8b5cf6; }
+#CardUsage { color: #7b8299; font-size: 8.5pt; font-weight: 600; }
+#HealthBadge { border-radius: 9px; padding: 2px 8px; font-size: 8pt; font-weight: 700; }
+#HealthBadge[health="ok"]   { background: rgba(52, 211, 153, 0.12); color: #34d399; }
+#HealthBadge[health="bad"]  { background: rgba(244, 63, 94, 0.14); color: #fb7185; }
+#HealthBadge[health="wait"] { background: #171b25; color: #7b8299; }
+
+#FormError { color: #fb7185; background: rgba(244, 63, 94, 0.10); border-radius: 8px; padding: 8px; }
+#FormSection { color: #8b5cf6; font-weight: 800; padding-top: 10px; }
+
+QTabWidget::pane { border: 1px solid #232939; border-radius: 10px; top: -1px; background: #10131a; }
+QTabBar::tab { background: transparent; color: #7b8299; padding: 8px 16px; border: none; font-weight: 600; }
+QTabBar::tab:selected { color: #ffffff; border-bottom: 2px solid #8b5cf6; }
+QTabBar::tab:hover { color: #e5e7ef; }
+QSpinBox, QDoubleSpinBox {
+    background: #131722; border: 1px solid #252b3b; border-radius: 7px; padding: 5px 8px; color: #e5e7ef;
+}
+QPlainTextEdit { background: #131722; border: 1px solid #252b3b; border-radius: 7px; color: #e5e7ef; }
+QTreeWidget { background: #10131a; border: 1px solid #232939; border-radius: 8px; outline: none; }
+QTreeWidget::item { padding: 4px; }
+QTreeWidget::item:selected { background: rgba(139, 92, 246, 0.22); color: #ffffff; }
+QHeaderView::section { background: #131722; color: #7b8299; border: none; border-bottom: 1px solid #232939; padding: 6px; font-weight: 700; }
+QProgressBar { background: #131722; border: 1px solid #252b3b; border-radius: 6px; text-align: center; color: #e5e7ef; }
+QProgressBar::chunk { background: qlineargradient(x1:0, y1:0, x2:1, y2:0, stop:0 #6366f1, stop:1 #8b5cf6); border-radius: 5px; }
+
+#QuickLauncher { background: #10131a; border: 1px solid #39415a; border-radius: 14px; }
+QLineEdit#QuickInput { font-size: 15pt; padding: 12px 14px; border-radius: 10px; }
+QListWidget#QuickList { background: transparent; border: none; font-size: 11pt; }
+QListWidget#QuickList::item { padding: 8px 10px; border-radius: 8px; }
+QListWidget#QuickList::item:selected { background: rgba(139, 92, 246, 0.25); color: #ffffff; border-left: 3px solid #8b5cf6; }

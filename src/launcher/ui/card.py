@@ -2,11 +2,14 @@
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from datetime import datetime
 
-from PySide6.QtCore import QSize, Qt, Signal
-from PySide6.QtGui import QContextMenuEvent
+from PySide6.QtCore import QMimeData, QPoint, QSize, Qt, Signal
+from PySide6.QtGui import QContextMenuEvent, QDrag, QDragEnterEvent, QDropEvent, QMouseEvent, QPixmap
 from PySide6.QtWidgets import (
+    QApplication,
+    QBoxLayout,
     QFrame,
     QHBoxLayout,
     QLabel,
@@ -21,6 +24,9 @@ from .. import strings as T
 from ..core.history import ItemStats
 from ..core.models import CATEGORY_ICONS, AppItem, Status, category_label
 from ..core.platform import CheckResult
+from .icons import item_pixmap
+
+_MIME = "application/x-custom-launcher-item"
 
 CARD_WIDTH = 326
 CARD_HEIGHT = 244
@@ -62,6 +68,15 @@ class AppCard(QFrame):
     favorite_toggled = Signal(str, bool)
     preview_requested = Signal(str)
     open_folder_requested = Signal(str)
+    edit_requested = Signal(str)
+    duplicate_requested = Signal(str)
+    delete_requested = Signal(str)
+    drop_requested = Signal(str, str)   # taşınan öğe, önüne bırakılan öğe
+
+    # Ana pencere tarafından atanır: öğenin aktif OS'teki çözülmüş hedefi (exe ikonu için)
+    resolve_target: Callable[[AppItem], str | None] | None = None
+    os_name: str = "linux"
+    drag_enabled: bool = False
 
     def __init__(self, item: AppItem):
         super().__init__()
@@ -73,12 +88,17 @@ class AppCard(QFrame):
         self._starting = False
         self._runtime_error: str | None = None
         self._dry_run = False
+        self._view = "grid"
+        self._list_width = 0
+        self._drag_start: QPoint | None = None
+        self.setAcceptDrops(True)
         self._build()
         self.set_item(item)
 
     # ------------------------------------------------------------------ #
     def _build(self) -> None:
         root = QVBoxLayout(self)
+        self.root_layout = root
         root.setContentsMargins(16, 14, 16, 14)
         root.setSpacing(7)
 
@@ -121,10 +141,19 @@ class AppCard(QFrame):
         root.addWidget(self.desc, 1)
 
         status_row = QHBoxLayout()
+        status_row.setSpacing(6)
         self.status_badge = QLabel()
         self.status_badge.setObjectName("StatusBadge")
+        self.health_badge = QLabel()
+        self.health_badge.setObjectName("HealthBadge")
+        self.health_badge.hide()
+        self.usage = QLabel()
+        self.usage.setObjectName("CardUsage")
+        self.usage.hide()
         status_row.addWidget(self.status_badge)
+        status_row.addWidget(self.health_badge)
         status_row.addStretch(1)
+        status_row.addWidget(self.usage)
         root.addLayout(status_row)
 
         self.meta = QLabel()
@@ -147,11 +176,24 @@ class AppCard(QFrame):
         actions.addWidget(self.log_btn)
         actions.addWidget(self.cfg_btn)
         root.addLayout(actions)
+        self.top_layout, self.status_layout, self.actions_layout = top, status_row, actions
+        self.chips_layout_box = chips
+        # Rozetler satır yüksekliğince uzamasın (özellikle liste görünümünde)
+        for w in (self.category_chip, self.status_badge, self.health_badge, self.usage):
+            w.setSizePolicy(QSizePolicy.Policy.Preferred, QSizePolicy.Policy.Fixed)
 
     # ------------------------------------------------------------------ #
     def set_item(self, item: AppItem) -> None:
         self.item = item
-        self.icon_label.setText(item.icon or CATEGORY_ICONS.get(item.category, "•"))
+        target = AppCard.resolve_target(item) if AppCard.resolve_target else None
+        pix = item_pixmap(item.icon, target, 42, AppCard.os_name)
+        if pix is not None:
+            self.icon_label.setText("")
+            self.icon_label.setPixmap(pix)
+        else:
+            self.icon_label.setPixmap(QPixmap())
+            emoji = item.icon if item.icon and len(item.icon) <= 3 else None
+            self.icon_label.setText(emoji or CATEGORY_ICONS.get(item.category, "•"))
         self.title.setText(item.name)
         self.title.setToolTip(item.name + "\n" + T.ID_TIP.format(i=item.id))
         self.star.setChecked(item.favorite)
@@ -164,6 +206,7 @@ class AppCard(QFrame):
         for tag in item.tags[:3]:
             lbl = QLabel(f"#{tag}")
             lbl.setObjectName("TagChip")
+            lbl.setSizePolicy(QSizePolicy.Policy.Preferred, QSizePolicy.Policy.Fixed)
             self.chips_layout.insertWidget(self.chips_layout.count() - 1, lbl)
             self.tag_labels.append(lbl)
         if len(item.tags) > 3:
@@ -178,6 +221,8 @@ class AppCard(QFrame):
         # Özellik seçicileri (#Card[cat=…] #IconTile) alt widget'larda da yeniden uygulanmalı
         for w in (self, self.icon_label, self.category_chip):
             self._repolish(w)
+        if self._view != "grid":  # yeni etiket rozetleri görünüm moduna uysun
+            self.set_view(self._view, self._list_width)
 
     def set_check(self, check: CheckResult) -> None:
         self._check = check
@@ -271,6 +316,9 @@ class AppCard(QFrame):
 
     def contextMenuEvent(self, event: QContextMenuEvent) -> None:  # noqa: N802
         menu = QMenu(self)
+        menu.addAction(T.MENU_EDIT, lambda: self.edit_requested.emit(self.item.id))
+        menu.addAction(T.MENU_DUPLICATE, lambda: self.duplicate_requested.emit(self.item.id))
+        menu.addSeparator()
         menu.addAction(T.MENU_PREVIEW, lambda: self.preview_requested.emit(self.item.id))
         menu.addAction(T.MENU_OPEN_FOLDER, lambda: self.open_folder_requested.emit(self.item.id))
         menu.addSeparator()
@@ -278,7 +326,105 @@ class AppCard(QFrame):
         fav.triggered.connect(lambda: self.favorite_toggled.emit(self.item.id, not self.item.favorite))
         menu.addAction(T.BTN_LOG, lambda: self.log_requested.emit(self.item.id))
         menu.addAction(T.OPEN_ITEM_CONFIG, lambda: self.config_requested.emit(self.item.id))
+        menu.addSeparator()
+        menu.addAction(T.MENU_DELETE, lambda: self.delete_requested.emit(self.item.id))
         menu.exec(event.globalPos())
+
+    # ------------------------------------------------------------------ #
+    # Canlı bilgiler (kaynak kullanımı, sunucu sağlığı)
+    # ------------------------------------------------------------------ #
+    def set_usage(self, text: str | None) -> None:
+        self.usage.setVisible(bool(text) and self._view != "compact")
+        self.usage.setText(text or "")
+
+    def set_health(self, state: str | None, tooltip: str = "") -> None:
+        """state: 'ok' | 'bad' | 'wait' | None"""
+        if state is None:
+            self.health_badge.hide()
+            return
+        self.health_badge.setText({"ok": T.HEALTH_OK, "bad": T.HEALTH_BAD, "wait": T.HEALTH_WAIT}[state])
+        self.health_badge.setProperty("health", state)
+        self.health_badge.setToolTip(tooltip)
+        self.health_badge.show()
+        self._repolish(self.health_badge)
+
+    # ------------------------------------------------------------------ #
+    # Görünüm modları: grid (varsayılan) / compact / list
+    # ------------------------------------------------------------------ #
+    def set_view(self, mode: str, list_width: int = 0) -> None:
+        self._view = mode
+        self._list_width = list_width
+        is_list, is_compact = mode == "list", mode == "compact"
+        self.root_layout.setDirection(QBoxLayout.Direction.LeftToRight if is_list else QBoxLayout.Direction.TopToBottom)
+        for w in [self.category_chip, *self.tag_labels]:
+            w.setVisible(not is_compact)
+        self.desc.setVisible(not is_compact)
+        self.desc.setWordWrap(not is_list)
+        v_align = Qt.AlignmentFlag.AlignVCenter if is_list else Qt.AlignmentFlag.AlignTop
+        self.desc.setAlignment(v_align | Qt.AlignmentFlag.AlignLeft)
+        for lay in (self.chips_layout_box, self.status_layout):
+            lay.setAlignment(Qt.AlignmentFlag.AlignVCenter if is_list else Qt.AlignmentFlag(0))
+        self.meta.setVisible(mode == "grid")
+        self.log_btn.setVisible(not is_compact)
+        self.cfg_btn.setVisible(not is_compact)
+        self.title.setMinimumWidth(170 if is_list else 0)
+        if is_list:
+            self.setFixedSize(QSize(max(list_width, 600), 74))
+            self.root_layout.setContentsMargins(14, 8, 14, 8)
+            self.root_layout.setSpacing(14)
+            self.primary.setFixedWidth(130)
+        elif is_compact:
+            self.setFixedSize(QSize(236, 148))
+            self.root_layout.setContentsMargins(14, 12, 14, 12)
+            self.root_layout.setSpacing(8)
+            self.primary.setMinimumWidth(0)
+            self.primary.setMaximumWidth(16777215)
+        else:
+            self.setFixedSize(QSize(CARD_WIDTH, CARD_HEIGHT))
+            self.root_layout.setContentsMargins(16, 14, 16, 14)
+            self.root_layout.setSpacing(7)
+            self.primary.setMinimumWidth(0)
+            self.primary.setMaximumWidth(16777215)
+        self.usage.setVisible(bool(self.usage.text()) and not is_compact)
+
+    # ------------------------------------------------------------------ #
+    # Sürükle-bırak ile elle sıralama
+    # ------------------------------------------------------------------ #
+    def mousePressEvent(self, event: QMouseEvent) -> None:  # noqa: N802
+        if event.button() == Qt.MouseButton.LeftButton:
+            self._drag_start = event.position().toPoint()
+        super().mousePressEvent(event)
+
+    def mouseMoveEvent(self, event: QMouseEvent) -> None:  # noqa: N802
+        if (AppCard.drag_enabled and self._drag_start is not None
+                and (event.position().toPoint() - self._drag_start).manhattanLength() > QApplication.startDragDistance()):
+            drag = QDrag(self)
+            mime = QMimeData()
+            mime.setData(_MIME, self.item.id.encode())
+            drag.setMimeData(mime)
+            drag.setPixmap(self.grab().scaledToWidth(min(self.width(), 260), Qt.TransformationMode.SmoothTransformation))
+            self._drag_start = None
+            drag.exec(Qt.DropAction.MoveAction)
+            return
+        super().mouseMoveEvent(event)
+
+    def dragEnterEvent(self, event: QDragEnterEvent) -> None:  # noqa: N802
+        if AppCard.drag_enabled and event.mimeData().hasFormat(_MIME):
+            event.acceptProposedAction()
+            self.setProperty("dropTarget", "true")
+            self._repolish(self)
+
+    def dragLeaveEvent(self, event) -> None:  # noqa: N802
+        self.setProperty("dropTarget", "false")
+        self._repolish(self)
+
+    def dropEvent(self, event: QDropEvent) -> None:  # noqa: N802
+        self.setProperty("dropTarget", "false")
+        self._repolish(self)
+        src = bytes(event.mimeData().data(_MIME)).decode()
+        if src and src != self.item.id:
+            self.drop_requested.emit(src, self.item.id)
+        event.acceptProposedAction()
 
     @staticmethod
     def _repolish(widget) -> None:

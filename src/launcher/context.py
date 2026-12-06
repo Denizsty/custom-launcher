@@ -9,6 +9,7 @@ import logging
 from dataclasses import dataclass, field
 from pathlib import Path
 
+from .core import backup
 from .core.config import ConfigManager, LoadResult
 from .core.history import History
 from .core.models import AppItem, Settings, Status
@@ -55,6 +56,7 @@ class AppContext:
         self.resolver = PathResolver({}, self.os_name, self.app_dir)
         self.items: list[AppItem] = []
         self.items_by_id: dict[str, AppItem] = {}
+        self.groups: list = []
         self.runner = ProcessRunner(self.settings, self.logs_dir, self.history, callbacks)
         self.last_report = self.reload()
 
@@ -66,7 +68,17 @@ class AppContext:
         apps = self.config.load_apps()
         self.items = apps.items
         self.items_by_id = {i.id: i for i in apps.items}
+        self.groups = apps.groups
         report = ReloadReport(apps, s_errors)
+        if apps.source == "primary" and not apps.errors:
+            try:
+                backup.snapshot(self.root)
+            except OSError:
+                pass
+        from . import paths
+
+        if paths.LOCATION_WARNING and paths.LOCATION_WARNING not in apps.warnings:
+            apps.warnings.append(paths.LOCATION_WARNING)
         if self.history.load_warning:
             apps.warnings.append(self.history.load_warning)
             self.history.load_warning = None
