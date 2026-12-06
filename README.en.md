@@ -246,6 +246,7 @@ For Steam games, the tracked process is the `steam` command, not the game itself
 | `sort` | `"favorites"` | `favorites`, `name`, `usage` or `manual` (drag-and-drop ordering) |
 | `minimize_to_tray` | `true` | Keep running in the system tray when the window is closed |
 | `reboot_target` | `""` | Boot entry name of the other OS (detected automatically if empty) |
+| `animations` | `true` | Splash screen and staggered card fade-in (also toggled in the ▦ menu) |
 | `check_updates` | `true` | Check for a new version at startup (at most every 6 hours) |
 
 ## 8. Project layout

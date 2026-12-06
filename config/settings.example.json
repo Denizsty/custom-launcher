@@ -18,5 +18,6 @@
   "status_refresh_seconds": 5,
   "shell_linux": "/bin/bash",
   "hide_unsupported": true,
-  "check_updates": true
+  "check_updates": true,
+  "animations": true
 }

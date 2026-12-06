@@ -246,6 +246,7 @@ Steam ile başlatılan oyunlarda takip edilen süreç `steam` komutudur, oyunun 
 | `sort` | `"favorites"` | `favorites`, `name`, `usage` veya `manual` (kartları sürükle-bırakla sıralama) |
 | `minimize_to_tray` | `true` | Pencere kapatılınca sistem tepsisinde çalışmaya devam et |
 | `reboot_target` | `""` | Diğer işletim sisteminin önyükleme kaydı adı (boşsa otomatik bulunur) |
+| `animations` | `true` | Açılış ekranı ve kartların kademeli belirme animasyonu (▦ menüsünden de kapatılır) |
 | `check_updates` | `true` | Açılışta yeni sürümü denetle (en fazla 6 saatte bir) |
 
 ## 8. Klasör yapısı

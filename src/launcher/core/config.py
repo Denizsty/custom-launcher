@@ -49,6 +49,7 @@ DEFAULT_SETTINGS: dict[str, Any] = {
     "sort": "favorites",
     "minimize_to_tray": True,
     "reboot_target": "",
+    "animations": True,
 }
 
 # json modülünün hata mesajlarının daha anlaşılır karşılıkları: (Türkçe, İngilizce)

@@ -2,11 +2,12 @@
 
 Launcher zaten açıksa yeni çalıştırma, mevcut örneğe "show" veya "quick" mesajı gönderip
 kapanır. Böylece `custom-launcher --quick` bir sistem kısayoluna atanarak hızlı başlatıcı
-anında açılabilir.
+anında açılabilir. Normal açılışta önce animasyonlu açılış ekranı gösterilir.
 """
 
 from __future__ import annotations
 
+import json
 import sys
 from pathlib import Path
 
@@ -14,9 +15,20 @@ from PySide6.QtGui import QIcon
 from PySide6.QtWidgets import QApplication
 
 from .. import APP_NAME
+from .. import strings as T
 from .main_window import MainWindow
 from .single_instance import InstanceServer, send_to_running
-from .theme import apply_theme
+from .splash import SplashScreen
+from .theme import apply_theme, resolve_theme
+
+
+def _early_settings(root: Path) -> dict:
+    """Pencere kurulmadan önce gereken ayarlar (tema, animasyon) — hatada varsayılanlar."""
+    try:
+        data = json.loads((root / "config" / "settings.json").read_text(encoding="utf-8-sig"))
+        return data if isinstance(data, dict) else {}
+    except (OSError, ValueError):
+        return {}
 
 
 def run_gui(root: Path, app_dir: Path, dry_run: bool = False, quick: bool = False) -> int:
@@ -30,12 +42,28 @@ def run_gui(root: Path, app_dir: Path, dry_run: bool = False, quick: bool = Fals
     icon = app_dir / "assets" / "icons" / "app.svg"
     if icon.exists():
         app.setWindowIcon(QIcon(str(icon)))
+
+    early = _early_settings(root)
+    theme = early.get("theme", "dark")
+    apply_theme(app, app_dir, theme)
+    animate = bool(early.get("animations", True)) and not quick
+
+    splash = None
+    if animate:
+        splash = SplashScreen(str(icon) if icon.exists() else None, dark=resolve_theme(theme) == "dark")
+        splash.start()
+        splash.set_status(T.SPLASH_LOADING)
+
     win = MainWindow(root, dry_run=dry_run, app_dir=app_dir)
-    apply_theme(app, app_dir, win.ctx.settings.theme)
+    if win.ctx.settings.theme != theme:
+        apply_theme(app, app_dir, win.ctx.settings.theme)
     win._instance_server = InstanceServer(win.handle_instance_message, win)
 
     if quick:
         win.open_quick()
+    elif splash is not None:
+        splash.set_status(T.SPLASH_READY)
+        splash.finish(win.show_animated)
     else:
         win.show()
     return app.exec()

@@ -11,7 +11,7 @@ import os
 import unicodedata
 from pathlib import Path
 
-from PySide6.QtCore import QFileSystemWatcher, QObject, Qt, QTimer, Signal
+from PySide6.QtCore import QEasingCurve, QFileSystemWatcher, QObject, QPropertyAnimation, Qt, QTimer, Signal
 from PySide6.QtGui import QActionGroup, QCloseEvent, QIcon, QKeySequence, QShortcut
 from PySide6.QtWidgets import (
     QApplication,
@@ -19,6 +19,7 @@ from PySide6.QtWidgets import (
     QDialog,
     QFileDialog,
     QFrame,
+    QGraphicsOpacityEffect,
     QHBoxLayout,
     QLabel,
     QLineEdit,
@@ -807,6 +808,11 @@ class MainWindow(QMainWindow):
         section(T.VIEW_SORT, "sort", st.sort, [("favorites", T.SORT_FAVORITES), ("name", T.SORT_NAME),
                                                ("usage", T.SORT_USAGE), ("manual", T.SORT_MANUAL)])
         section(T.VIEW_THEME, "theme", st.theme, [("dark", T.THEME_DARK), ("light", T.THEME_LIGHT), ("auto", T.THEME_AUTO)])
+        m.addSeparator()
+        anim = m.addAction(T.VIEW_ANIMATIONS)
+        anim.setCheckable(True)
+        anim.setChecked(st.animations)
+        anim.toggled.connect(lambda on: self._set_view_setting("animations", on))
 
     def _set_view_setting(self, key: str, value: str) -> None:
         try:
@@ -1325,6 +1331,48 @@ class MainWindow(QMainWindow):
                 self.hide()
             else:
                 self.show_from_tray()
+
+    # ================================================================== #
+    # Açılış animasyonu: pencere hafifçe belirir, kartlar sırayla gelir
+    # ================================================================== #
+    def show_animated(self) -> None:
+        if not self.ctx.settings.animations:
+            self.show()
+            return
+        # Pencere saydamlığı Wayland/offscreen'de desteklenmiyor (her karede uyarı basar); orada yalnızca kartlar canlanır.
+        platform = QApplication.platformName().lower()
+        if platform.startswith(("wayland", "offscreen", "minimal")):
+            self.show()
+        else:
+            self.setWindowOpacity(0.0)
+            self.show()
+            fade = QPropertyAnimation(self, b"windowOpacity", self)
+            fade.setDuration(320)
+            fade.setStartValue(0.0)
+            fade.setEndValue(1.0)
+            fade.setEasingCurve(QEasingCurve.Type.OutCubic)
+            fade.start(QPropertyAnimation.DeletionPolicy.DeleteWhenStopped)
+        QTimer.singleShot(60, self._cascade_cards)
+
+    def _cascade_cards(self) -> None:
+        """Görünen ilk kartlar 35 ms arayla, soldan sağa / yukarıdan aşağı belirir."""
+        visible = [self.flow.itemAt(i).widget() for i in range(self.flow.count())]
+        visible = [c for c in visible if c is not None and c.isVisible()][:30]
+        widgets = [self.group_band, self.recent_band, *visible]
+        for idx, widget in enumerate(widgets):
+            if not widget.isVisible():
+                continue
+            effect = QGraphicsOpacityEffect(widget)
+            effect.setOpacity(0.0)
+            widget.setGraphicsEffect(effect)
+            anim = QPropertyAnimation(effect, b"opacity", widget)
+            anim.setDuration(380)
+            anim.setStartValue(0.0)
+            anim.setEndValue(1.0)
+            anim.setEasingCurve(QEasingCurve.Type.OutCubic)
+            # Bittiğinde efekti kaldır: kalıcı efektler çizimi yavaşlatır ve metni bulanıklaştırabilir
+            anim.finished.connect(lambda w=widget: w.setGraphicsEffect(None))
+            QTimer.singleShot(idx * 35, lambda a=anim: a.start(QPropertyAnimation.DeletionPolicy.DeleteWhenStopped))
 
     def show_from_tray(self) -> None:
         self.showNormal()

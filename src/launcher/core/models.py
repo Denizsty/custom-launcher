@@ -201,6 +201,7 @@ class Settings:
     sort: str = "favorites"        # favorites | name | usage | manual
     minimize_to_tray: bool = True  # pencere kapatılınca sistem tepsisinde çalışmaya devam et
     reboot_target: str = ""        # diğer OS'in önyükleme kaydı adı (boşsa otomatik bulunur)
+    animations: bool = True        # açılış ekranı ve kart animasyonları
 
     @classmethod
     def from_dict(cls, data: dict[str, Any]) -> "Settings":
@@ -237,4 +238,5 @@ class Settings:
             sort=data.get("sort", defaults.sort) or "favorites",
             minimize_to_tray=bool(data.get("minimize_to_tray", defaults.minimize_to_tray)),
             reboot_target=data.get("reboot_target", defaults.reboot_target) or "",
+            animations=bool(data.get("animations", defaults.animations)),
         )

@@ -148,6 +148,7 @@ SETTINGS_SCHEMA: dict[str, Any] = {
         "sort": {"enum": ["favorites", "name", "usage", "manual"]},
         "minimize_to_tray": {"type": "boolean"},
         "reboot_target": {"type": "string"},
+        "animations": {"type": "boolean"},
     },
 }
 

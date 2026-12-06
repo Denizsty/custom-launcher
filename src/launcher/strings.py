@@ -323,6 +323,11 @@ _STRINGS: dict[str, tuple[str, str]] = {
                         "If you pick the same folder on the other OS, both systems share one list. Continue?"),
     "BK_MOVED": ("Yapılandırma taşındı: {p}\nLauncher yeniden başlatılıyor.", "Configuration moved: {p}\nRestarting the launcher."),
 
+    # --- Açılış ekranı ---
+    "SPLASH_LOADING": ("Uygulamalar yükleniyor…", "Loading your apps…"),
+    "SPLASH_READY": ("Hazır", "Ready"),
+    "VIEW_ANIMATIONS": ("Animasyonlar", "Animations"),
+
     # --- Görünüm ---
     "VIEW_TIP": ("Görünüm, sıralama ve tema", "View, sorting and theme"),
     "VIEW_LAYOUT": ("Görünüm", "Layout"),
