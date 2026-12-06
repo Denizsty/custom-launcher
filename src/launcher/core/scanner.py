@@ -39,6 +39,7 @@ class Candidate:
     icon: str | None = None
     tags: list[str] = field(default_factory=list)
     key: str = ""                    # yinelenenleri ayıklamak için (hedef + argümanlar)
+    hidden: bool = False             # sistem / ayar / terminal / yardımcı program (varsayılan listede gizli)
 
     def to_item(self) -> dict[str, Any]:
         item: dict[str, Any] = {
@@ -93,7 +94,7 @@ def desktop_dirs() -> list[tuple[Path, str]]:
     return unique
 
 
-def parse_desktop_file(path: Path, source: str = "desktop") -> Candidate | None:
+def parse_desktop_file(path: Path, source: str = "desktop", include_hidden: bool = False) -> Candidate | None:
     parser = configparser.RawConfigParser(interpolation=None, strict=False)
     parser.optionxform = str  # anahtarların büyük/küçük harfini koru
     try:
@@ -105,12 +106,13 @@ def parse_desktop_file(path: Path, source: str = "desktop") -> Candidate | None:
     e = parser["Desktop Entry"]
     if e.get("Type", "Application") != "Application":
         return None
-    if e.get("NoDisplay", "false").lower() == "true" or e.get("Hidden", "false").lower() == "true":
-        return None
-    if e.get("Terminal", "false").lower() == "true":
-        return None
+    if e.get("Hidden", "false").lower() == "true":
+        return None  # "silinmiş" girdi
     categories = e.get("Categories", "")
-    if set(filter(None, categories.split(";"))) & _SKIP_CATEGORIES:
+    hidden = (e.get("NoDisplay", "false").lower() == "true"
+              or e.get("Terminal", "false").lower() == "true"
+              or bool(set(filter(None, categories.split(";"))) & _SKIP_CATEGORIES))
+    if hidden and not include_hidden:
         return None
     exec_line = e.get("Exec", "").strip()
     name = e.get("Name", "").strip()
@@ -150,16 +152,17 @@ def parse_desktop_file(path: Path, source: str = "desktop") -> Candidate | None:
         description=e.get("Comment", "").strip(),
         icon=e.get("Icon") or None,
         tags=[source] if source in ("flatpak", "snap") else [],
+        hidden=hidden,
     )
     cand.key = profile_key(profile)
     return cand
 
 
-def scan_linux() -> list[Candidate]:
+def scan_linux(include_hidden: bool = False) -> list[Candidate]:
     found: dict[str, Candidate] = {}
     for directory, source in desktop_dirs():
         for path in sorted(directory.glob("*.desktop")):
-            cand = parse_desktop_file(path, source)
+            cand = parse_desktop_file(path, source, include_hidden)
             if cand and cand.key not in found and path.stem != "custom-launcher":
                 found[cand.key] = cand
     return sorted(found.values(), key=lambda c: c.name.casefold())
@@ -180,7 +183,7 @@ $out | ConvertTo-Json -Compress
 _WIN_SKIP = re.compile(r"uninstall|kaldır|readme|help|yardım|documentation|website|license|lisans|release notes", re.I)
 
 
-def scan_windows() -> list[Candidate]:
+def scan_windows(include_hidden: bool = False) -> list[Candidate]:
     try:
         cp = subprocess.run(["powershell", "-NoProfile", "-NonInteractive", "-Command", _PS_RESOLVE],
                             capture_output=True, text=True, timeout=60,
@@ -193,7 +196,10 @@ def scan_windows() -> list[Candidate]:
     found: dict[str, Candidate] = {}
     for r in rows:
         name, target = (r.get("name") or "").strip(), (r.get("target") or "").strip()
-        if not name or _WIN_SKIP.search(name):
+        if not name:
+            continue
+        skip = bool(_WIN_SKIP.search(name))
+        if skip and not include_hidden:
             continue
         if target.lower().endswith(".exe"):
             profile: dict[str, Any] = {"type": "executable", "target": target.replace("\\", "/")}
@@ -207,7 +213,7 @@ def scan_windows() -> list[Candidate]:
             profile = {"type": "command", "target": f'start "" "{r.get("lnk")}"'}
         cand = Candidate(name=name, category=_guess_windows_category(name, r.get("folder", "")),
                          source="startmenu", os_name="windows", profile=profile,
-                         description=(r.get("desc") or "").strip())
+                         description=(r.get("desc") or "").strip(), hidden=skip)
         cand.key = profile_key(profile)
         found.setdefault(cand.key, cand)
     return sorted(found.values(), key=lambda c: c.name.casefold())

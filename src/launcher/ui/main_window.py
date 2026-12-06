@@ -48,6 +48,7 @@ from .bridge import RunnerBridge
 from .card import AppCard
 from .dialogs import PlanDialog, confirm_dangerous, show_error, show_messages
 from .flow_layout import FlowLayout
+from ..core.deepscan import full_scan
 from ..core.games import scan_games
 from ..core.scanner import scan_installed
 from .editor import ItemEditorDialog
@@ -216,6 +217,8 @@ class MainWindow(V16Mixin, ExtrasMixin, QMainWindow):
         self.add_btn.setPopupMode(QToolButton.ToolButtonPopupMode.InstantPopup)
         add_menu = QMenu(self.add_btn)
         add_menu.addAction(T.ADD_NEW, self.new_item)
+        add_menu.addAction(T.ADD_SCAN_ALL, lambda: self.scan_items("all"))
+        add_menu.addSeparator()
         add_menu.addAction(T.ADD_SCAN_PROGRAMS, lambda: self.scan_items("programs"))
         add_menu.addAction(T.ADD_SCAN_GAMES, lambda: self.scan_items("games"))
         add_menu.addSeparator()
@@ -969,7 +972,8 @@ class MainWindow(V16Mixin, ExtrasMixin, QMainWindow):
 
     def open_setup_wizard(self) -> None:
         wiz = SetupWizard(self, self.ctx.config.raw_settings(), self.ctx.os_name,
-                          lambda: self.scan_items("programs"), lambda: self.scan_items("games"))
+                          lambda: self.scan_items("programs"), lambda: self.scan_items("games"),
+                          lambda: self.scan_items("all"))
         accepted = wiz.exec() == QDialog.DialogCode.Accepted
         raw = self.ctx.config.raw_settings()
         if not accepted:
@@ -1261,12 +1265,37 @@ class MainWindow(V16Mixin, ExtrasMixin, QMainWindow):
     def move_item(self, item_id: str, before_id: str) -> None:
         self._config_write(lambda: self.ctx.config.move_item(item_id, before_id))
 
+    def _offer_mount_before_scan(self) -> None:
+        """Tam taramadan önce bağlı olmayan diskleri (ör. Windows diski) bağlamayı önerir."""
+        from ..core.platform import drive_status, mount_command
+
+        pending = [(spec, mount_command(spec, self.ctx.os_name)) for spec in self.ctx.settings.drives.values()
+                   if not drive_status(spec, self.ctx.os_name).mounted]
+        pending = [(spec, cmd) for spec, cmd in pending if cmd]
+        if not pending:
+            return
+        names = ", ".join(spec.display for spec, _cmd in pending)
+        if QMessageBox.question(self, T.SCAN_TITLE_ALL, T.SCAN_MOUNT_ASK.format(d=names)) != QMessageBox.StandardButton.Yes:
+            return
+        import subprocess
+
+        for spec, cmd in pending:
+            try:
+                cp = subprocess.run(cmd, capture_output=True, text=True, timeout=60)
+                self.log_panel.append("_sistem", "info" if cp.returncode == 0 else "error",
+                                      (cp.stdout or cp.stderr).strip() or spec.display)
+            except (OSError, subprocess.SubprocessError) as exc:
+                self.log_panel.append("_sistem", "error", f"{spec.display}: {exc}")
+
     def scan_items(self, kind: str) -> None:
         os_name, drives = self.ctx.os_name, dict(self.ctx.settings.drives)
-        if kind == "games":
-            title, fn = T.SCAN_TITLE_GAMES, (lambda: scan_games(os_name, drives))
+        if kind == "all":
+            self._offer_mount_before_scan()
+            title, fn = T.SCAN_TITLE_ALL, (lambda progress: full_scan(os_name, drives, progress))
+        elif kind == "games":
+            title, fn = T.SCAN_TITLE_GAMES, (lambda _progress: scan_games(os_name, drives))
         else:
-            title, fn = T.SCAN_TITLE_PROGRAMS, (lambda: scan_installed(os_name))
+            title, fn = T.SCAN_TITLE_PROGRAMS, (lambda _progress: scan_installed(os_name))
         dlg = ScanDialog(self, title, fn, self.ctx.items, os_name)
         if dlg.exec() != QDialog.DialogCode.Accepted:
             return

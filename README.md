@@ -119,6 +119,7 @@ Kartlara sağ tıklayınca şu seçenekler çıkar: Önizle (dry-run), hedef kla
 ## 3. Yeni uygulama ekleme
 
 **En kolayı, üst çubuktaki ＋ menüsü:**
+- **Bilgisayarı tamamen tara…** — her şeyi tek seferde bulur: uygulama menüsü (gizli/sistem girdileri dahil), Flatpak, Snap, AppImage, `/opt`, `~/.local/bin`, Wine önekleri, bağlı Windows diskindeki Başlat menüsü ve Program Files, tüm oyun kütüphaneleri. Windows'ta ayrıca Microsoft Store uygulamaları ve kayıt defteri. Bağlı olmayan diskleri taramadan önce bağlamayı önerir; aynı adlı Linux ve Windows programlarını tek kartta birleştirir. Sistem/yardımcı girdiler varsayılan olarak gizlidir, bir kutucukla gösterilir.
 - **Yeni öğe…** — form. Dosya seçerken diğer işletim sisteminin diskindeki yollar otomatik olarak `${WIN_C}/…` biçimine çevrilir.
 - **Kurulu programları tara…** — Linux'ta `.desktop` dosyaları (flatpak/snap dahil), Windows'ta Başlat menüsü.
 - **Oyun kütüphanelerini tara…** — Steam (iki sistemin diskleri dahil), Heroic (Epic/GOG), Lutris; kapak görselleriyle.

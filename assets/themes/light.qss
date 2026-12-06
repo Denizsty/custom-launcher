@@ -362,3 +362,9 @@ QListWidget#QuickList::item:selected { background: rgba(139, 92, 246, 0.25); col
 #ProtonBadge[tier="native"]   { background: rgba(52, 211, 153, 0.14);  color: #059669; }
 QToolButton#BellButton[unread="true"] { color: #b45309; border-color: #fbbf24; }
 #ConsoleInput { font-family: "Hack", "Consolas", monospace; }
+
+/* v1.7: tarama listesi onay kutuları */
+QTreeWidget::indicator { width: 15px; height: 15px; border-radius: 4px; border: 1px solid #b9c0cf; background: #ffffff; }
+QTreeWidget::indicator:hover { border-color: #8b5cf6; }
+QTreeWidget::indicator:checked { background: #8b5cf6; border-color: #a78bfa; }
+QTreeWidget::indicator:disabled { background: #eef0f5; border-color: #d9dce4; }

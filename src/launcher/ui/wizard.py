@@ -37,7 +37,8 @@ def _page(title: str, text: str) -> tuple[QWizardPage, QVBoxLayout]:
 class SetupWizard(QWizard):
     """Sonuç: self.settings_patch (settings.json'a uygulanacak alanlar), self.remove_examples."""
 
-    def __init__(self, parent: QWidget, raw_settings: dict[str, Any], os_name: str, scan_programs, scan_games):
+    def __init__(self, parent: QWidget, raw_settings: dict[str, Any], os_name: str, scan_programs, scan_games,
+                 scan_all=None):
         super().__init__(parent)
         self.setWindowTitle(T.WIZ_TITLE)
         self.setWizardStyle(QWizard.WizardStyle.ModernStyle)
@@ -47,6 +48,7 @@ class SetupWizard(QWizard):
         self.setButtonText(QWizard.WizardButton.FinishButton, T.WIZ_FINISH)
         self.setButtonText(QWizard.WizardButton.CancelButton, T.DLG_CANCEL)
         self.settings_patch: dict[str, Any] = {}
+        scan_all = scan_all or scan_games
         self.remove_examples = False
 
         # 1) Hoş geldin: dil + tema
@@ -75,11 +77,14 @@ class SetupWizard(QWizard):
 
         # 3) Programlar ve oyunlar
         p3, l3 = _page(T.WIZ_IMPORT_TITLE, T.WIZ_IMPORT_TEXT)
+        b0 = QPushButton(T.ADD_SCAN_ALL)
+        b0.setObjectName("Primary")
+        b0.clicked.connect(scan_all)
+        b2 = QPushButton(T.ADD_SCAN_GAMES)
+        b2.clicked.connect(scan_games)
         b1 = QPushButton(T.ADD_SCAN_PROGRAMS)
         b1.clicked.connect(scan_programs)
-        b2 = QPushButton(T.ADD_SCAN_GAMES)
-        b2.setObjectName("Primary")
-        b2.clicked.connect(scan_games)
+        l3.addWidget(b0)
         l3.addWidget(b2)
         l3.addWidget(b1)
         self.remove_examples_cb = QCheckBox(T.WIZ_REMOVE_EXAMPLES)

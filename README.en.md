@@ -119,6 +119,7 @@ Right-click a card for: Preview (dry-run), open target folder, favorite, log.
 ## 3. Adding a new app
 
 **Easiest: the ＋ menu in the top bar.**
+- **Scan the whole computer…** — finds everything in one go: the application menu (hidden/system entries included), Flatpak, Snap, AppImages, `/opt`, `~/.local/bin`, Wine prefixes, the Start menu and Program Files on a mounted Windows disk, and every game library. On Windows also Microsoft Store apps and the registry. It offers to mount unmounted disks first and merges same-named Linux and Windows programs into one card. System/helper entries are hidden by default and shown with one checkbox.
 - **New item…** — a form. When you pick a file on the other OS's disk, the path is turned into `${WIN_C}/…` automatically.
 - **Scan installed programs…** — `.desktop` files on Linux (flatpak/snap included), the Start menu on Windows.
 - **Scan game libraries…** — Steam (both OSes' disks), Heroic (Epic/GOG), Lutris, with cover art.

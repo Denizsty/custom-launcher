@@ -179,6 +179,18 @@ _STRINGS: dict[str, tuple[str, str]] = {
     "MENU_DELETE": ("Sil…", "Delete…"),
     "ADD_TIP": ("Öğe ekle: elle, kurulu programlardan veya oyun kütüphanelerinden", "Add items: manually, from installed programs or game libraries"),
     "ADD_NEW": ("Yeni öğe…", "New item…"),
+    "ADD_SCAN_ALL": ("🔍 Bilgisayarı tamamen tara (tüm programlar ve oyunlar)…", "🔍 Scan the whole computer (all programs and games)…"),
+    "SCAN_TITLE_ALL": ("Tam tarama", "Full scan"),
+    "SCAN_COL_OS": ("Sistem", "OS"),
+    "SCAN_SHOW_HIDDEN": ("Sistem ve yardımcı programları da göster ({n})", "Also show system and helper programs ({n})"),
+    "SCAN_SHOW_HIDDEN_TIP": ("Ayar panelleri, terminal araçları, kaldırıcılar, çalışma zamanı paketleri gibi genelde başlatıcıya eklenmeyen girdiler.",
+                             "Settings panels, terminal tools, uninstallers, runtimes and similar entries you usually don't add to a launcher."),
+    "SCAN_RESULT_FULL": ("{n} program bulundu (🐧 {lin} · 🪟 {win}), {new} tanesi listende yok. {h} sistem/yardımcı girdi gizli. "
+                         "Eklemek istediklerini işaretle; aynı adlı Linux ve Windows programları tek kartta birleşir.",
+                         "Found {n} programs (🐧 {lin} · 🪟 {win}); {new} are not in your list. {h} system/helper entries are hidden. "
+                         "Tick the ones to add; Linux and Windows programs with the same name are merged into one card."),
+    "SCAN_MOUNT_ASK": ("Şu diskler bağlı değil: {d}.\nTaramaya dahil edilmeleri için şimdi bağlansın mı?",
+                       "These disks are not mounted: {d}.\nMount them now so they are included in the scan?"),
     "ADD_SCAN_PROGRAMS": ("Kurulu programları tara…", "Scan installed programs…"),
     "ADD_SCAN_GAMES": ("Oyun kütüphanelerini tara (Steam, Heroic, Lutris)…", "Scan game libraries (Steam, Heroic, Lutris)…"),
     "ADD_GROUP": ("Yeni grup (mod)…", "New group (mode)…"),
