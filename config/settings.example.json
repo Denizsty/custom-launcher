@@ -19,5 +19,7 @@
   "shell_linux": "/bin/bash",
   "hide_unsupported": true,
   "check_updates": true,
-  "animations": true
+  "animations": true,
+  "setup_done": false,
+  "notifications": true
 }

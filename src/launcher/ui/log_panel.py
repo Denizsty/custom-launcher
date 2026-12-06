@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import html
+import re
 from collections import deque
 from datetime import datetime
 
@@ -13,6 +14,7 @@ from PySide6.QtWidgets import (
     QComboBox,
     QHBoxLayout,
     QLabel,
+    QLineEdit,
     QPlainTextEdit,
     QPushButton,
     QVBoxLayout,
@@ -21,6 +23,7 @@ from PySide6.QtWidgets import (
 
 from .. import strings as T
 from ..core.runner import SYSTEM_LOG_ID
+from ..core.textutil import ansi_to_html, has_ansi, strip_ansi
 
 _COLORS = {
     "stdout": "#c9cfdb",
@@ -56,6 +59,12 @@ class LogPanel(QWidget):
         self.filter.addItem(T.LOG_SYSTEM, SYSTEM_LOG_ID)
         self.filter.currentIndexChanged.connect(self._rerender)
         bar.addWidget(self.filter)
+        self.search = QLineEdit()
+        self.search.setObjectName("LogSearch")
+        self.search.setPlaceholderText(T.LOG_SEARCH)
+        self.search.setClearButtonEnabled(True)
+        self.search.textChanged.connect(lambda _t: self._rerender())
+        bar.addWidget(self.search)
         bar.addStretch(1)
         self.autoscroll = QCheckBox(T.LOG_AUTOSCROLL)
         self.autoscroll.setChecked(True)
@@ -108,7 +117,7 @@ class LogPanel(QWidget):
         entry = (ts, item_id, stream, text)
         self._lines.append(entry)
         current = self.filter.currentData()
-        if current in (_ALL, item_id):
+        if current in (_ALL, item_id) and self._matches(entry):
             self._write(entry, show_source=current == _ALL)
 
     def clear(self) -> None:
@@ -127,9 +136,15 @@ class LogPanel(QWidget):
         if show_source:
             source = f'<span style="color:#7d8598">[{html.escape(self._names.get(item_id, item_id))}]</span> '
         tag = {"stderr": T.LOG_ERR_TAG, "error": T.LOG_ERROR_TAG, "info": ""}.get(stream, "")
+        # ANSI renk kodlarını (ör. sunucu çıktıları) HTML'e çevir; yoksa düz kaçış
+        body = html.escape(tag) + (ansi_to_html(text) if has_ansi(text) else html.escape(text))
+        query = self.search.text().strip()
+        if query and not has_ansi(text):  # arama sonucunu vurgula (renkli satırlarda HTML etiketleri bozulmasın)
+            body = re.sub(f"({re.escape(html.escape(query))})", r'<span style="background:#5b4bd6;color:#fff">\1</span>',
+                          body, flags=re.IGNORECASE)
         line = (
             f'<span style="color:#5d6476">{ts}</span> {source}'
-            f'<span style="color:{color}; white-space:pre">{html.escape(tag + text)}</span>'
+            f'<span style="color:{color}; white-space:pre">{body}</span>'
         )
         bar = self.view.verticalScrollBar()
         at_bottom = bar.value() >= bar.maximum() - 4
@@ -137,10 +152,14 @@ class LogPanel(QWidget):
         if self.autoscroll.isChecked() and at_bottom:
             bar.setValue(bar.maximum())
 
+    def _matches(self, entry: tuple[str, str, str, str]) -> bool:
+        query = self.search.text().strip().lower()
+        return not query or query in strip_ansi(entry[3]).lower() or query in self._names.get(entry[1], "").lower()
+
     def _rerender(self) -> None:
         current = self.filter.currentData()
         self.view.clear()
         for entry in self._lines:
-            if current in (_ALL, entry[1]):
+            if current in (_ALL, entry[1]) and self._matches(entry):
                 self._write(entry, show_source=current == _ALL)
         self.view.verticalScrollBar().setValue(self.view.verticalScrollBar().maximum())

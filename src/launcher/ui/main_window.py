@@ -11,7 +11,7 @@ import os
 import unicodedata
 from pathlib import Path
 
-from PySide6.QtCore import QEasingCurve, QFileSystemWatcher, QObject, QPropertyAnimation, Qt, QTimer, Signal
+from PySide6.QtCore import QEasingCurve, QEvent, QFileSystemWatcher, QObject, QPropertyAnimation, Qt, QTimer, Signal
 from PySide6.QtGui import QActionGroup, QCloseEvent, QIcon, QKeySequence, QShortcut
 from PySide6.QtWidgets import (
     QApplication,
@@ -59,11 +59,15 @@ from ..core.bootswitch import (
     windows_reboot_command,
     windows_reboot_script,
 )
+from .extras import ExtrasMixin
 from .groups import GroupDialog
-from ..core import backup
+from .wizard import SetupWizard
+from ..core import backup, system
 from ..core.monitor import UsageSampler, check_health
+from ..core.textutil import fuzzy_score
 from .quick import QuickLauncher
 from .backup_dialog import BackupDialog
+from .settings_dialog import SettingsDialog
 from .stats import StatsDialog
 from .theme import apply_theme
 from .scan_dialog import ScanDialog
@@ -90,13 +94,18 @@ def fold(text: str) -> str:
     return "".join(c for c in text if not unicodedata.combining(c)).lower()
 
 
-class MainWindow(QMainWindow):
+class MainWindow(ExtrasMixin, QMainWindow):
     def __init__(self, root: Path, dry_run: bool = False, app_dir: Path | None = None):
         super().__init__()
         self.bridge = RunnerBridge()
         self.ctx = AppContext(root, self.bridge.callbacks(), app_dir=app_dir)
         AppCard.os_name = self.ctx.os_name
         AppCard.resolve_target = self._resolve_target
+        self._selected: set[str] = set()
+        self._focus_id: str | None = None
+        self._visible_order: list[str] = []
+        self._cols = 1
+        self._scores: dict[str, int] = {}
         self._group_queue: list[str] = []
         self.cards: dict[str, AppCard] = {}
         self.dry_run = dry_run or self.ctx.settings.dry_run
@@ -127,10 +136,17 @@ class MainWindow(QMainWindow):
         self.monitor_timer.timeout.connect(self._monitor_tick)
         self.monitor_timer.start(2000)
         QTimer.singleShot(1500, self._autostart)
+        self._setup_extras()
+        if not self.ctx.settings.setup_done:
+            QTimer.singleShot(1800, self.open_setup_wizard)
 
         self._quitting = False
+        self._relayout_timer = QTimer(self)
+        self._relayout_timer.setSingleShot(True)
+        self._relayout_timer.setInterval(60)
+        self._relayout_timer.timeout.connect(self._apply_filters)
         self.quick = QuickLauncher(self)
-        self.quick.launch.connect(self.request_start)
+        self.quick.launch.connect(self.activate_item)
         self.quick.launch_group.connect(self.launch_group)
         self.tray: QSystemTrayIcon | None = None
         self._setup_tray()
@@ -227,6 +243,9 @@ class MainWindow(QMainWindow):
         self.cfg_btn.setToolTip(T.CONFIG_MENU_TIP)
         self.cfg_btn.setPopupMode(QToolButton.ToolButtonPopupMode.InstantPopup)
         cfg_menu = QMenu(self.cfg_btn)
+        cfg_menu.addAction(T.SET_MENU, self.open_settings_dialog)
+        cfg_menu.addAction(T.WIZ_MENU, self.open_setup_wizard)
+        cfg_menu.addSeparator()
         cfg_menu.addAction(T.OPEN_CONFIG_ACTION, lambda: self._open_config(None))
         cfg_menu.addAction(T.OPEN_SETTINGS_ACTION, self._open_settings)
         cfg_menu.addSeparator()
@@ -238,6 +257,9 @@ class MainWindow(QMainWindow):
         cfg_menu.addAction(T.BK_EXPORT, self.export_config)
         cfg_menu.addAction(T.BK_IMPORT, self.import_config)
         cfg_menu.addAction(T.BK_MOVE, self.move_config_location)
+        cfg_menu.addSeparator()
+        cfg_menu.addAction(T.FS_MENU, self.disable_fast_startup)
+        cfg_menu.addAction(T.HELP_MENU, self.show_help)
         self.cfg_btn.setMenu(cfg_menu)
         self.log_toggle = QToolButton()
         self.log_toggle.setText(T.LOG_TOGGLE)
@@ -350,6 +372,9 @@ class MainWindow(QMainWindow):
         self.group_layout.setSpacing(6)
         cl.addWidget(self.group_band)
 
+        self.selection_bar = self._build_selection_bar()
+        cl.addWidget(self.selection_bar)
+
         self.recent_band = QWidget()
         self.recent_band.setObjectName("RecentBand")
         self.recent_layout = QHBoxLayout(self.recent_band)
@@ -392,6 +417,12 @@ class MainWindow(QMainWindow):
         QShortcut(QKeySequence("Ctrl+L"), self, activated=self.log_toggle.toggle)
         QShortcut(QKeySequence("Ctrl+K"), self, activated=self.open_quick)
         QShortcut(QKeySequence("Ctrl+N"), self, activated=self.new_item)
+        QShortcut(QKeySequence("Ctrl+Z"), self, activated=self.undo_last)
+        QShortcut(QKeySequence("Ctrl+,"), self, activated=self.open_settings_dialog)
+        QShortcut(QKeySequence("F1"), self, activated=self.show_help)
+        # Ok tuşları kaydırma alanına ve aramaya gitmeden önce kart gezintisine yönlendirilir
+        self.scroll.installEventFilter(self)
+        self.search.installEventFilter(self)
 
     def _connect(self) -> None:
         self.search.textChanged.connect(self._apply_filters)
@@ -411,6 +442,7 @@ class MainWindow(QMainWindow):
         self.bridge.status.connect(self._on_status)
         self.bridge.error.connect(self._on_error)
         self.bridge.finished.connect(lambda *_: self._refresh_recent())
+        self.bridge.finished.connect(self._on_finished_extras)
         self.bridge.utility_done.connect(self._on_utility_done)
 
     # ================================================================== #
@@ -440,6 +472,12 @@ class MainWindow(QMainWindow):
                 card.duplicate_requested.connect(self.duplicate_item)
                 card.delete_requested.connect(self.delete_item)
                 card.drop_requested.connect(self.move_item)
+                card.select_toggled.connect(self.toggle_select)
+                card.activated.connect(self.activate_item)
+                card.focus_requested.connect(self.focus_item_window)
+                card.cover_requested.connect(self.fetch_cover)
+                card.saves_backup_requested.connect(self.backup_item_saves)
+                card.saves_restore_requested.connect(self.restore_item_saves)
                 self.cards[item.id] = card
             else:
                 card.set_item(item)
@@ -519,8 +557,10 @@ class MainWindow(QMainWindow):
         if self.tag_filter and not self.tag_filter.intersection(item.tags):
             return False
         if words:
-            hay = fold(" ".join([item.name, item.description, item.category, item.id, *item.tags]))
-            return all(w in hay for w in words)
+            score = fuzzy_score(self.search.text(), item.name,
+                                " ".join([item.description, item.category, category_label(item.category), item.id, *item.tags]))
+            self._scores[item.id] = score or 0
+            return score is not None
         return True
 
     def _apply_filters(self) -> None:
@@ -534,19 +574,35 @@ class MainWindow(QMainWindow):
             ordered = sorted(self.ctx.items, key=lambda i: (-self.ctx.history.get(i.id).count, fold(i.name)))
         else:
             ordered = sorted(self.ctx.items, key=lambda i: (not i.favorite, fold(i.name)))
-        AppCard.drag_enabled = sort == "manual"
+        AppCard.drag_enabled = sort == "manual" and not words
         view = self.ctx.settings.view
-        list_width = max(self.scroll.viewport().width() - 14, 600)
+        avail = max(self.scroll.viewport().width() - 10, 300)
+        list_width = max(avail - 4, 600)
+        # Duyarlı genişlik: sütun sayısını sığdır, kalan boşluğu kartlara paylaştır (#1)
+        spacing = 14
+        min_w, max_w = (220, 300) if view == "compact" else (300, 400)
+        self._cols = 1 if view == "list" else max(1, (avail + spacing) // (min_w + spacing))
+        card_width = min(max_w, (avail - (self._cols - 1) * spacing) // self._cols)
+        self._scores: dict[str, int] = {}
+        shown = [item for item in ordered if self._matches(item, words)]
+        if words:  # aramada en iyi eşleşme önde (bulanık arama, #8)
+            shown.sort(key=lambda i: -self._scores.get(i.id, 0))
+        shown_ids = {i.id for i in shown}
         self.flow.clear_items()
-        visible = 0
         for item in ordered:
+            if item.id not in shown_ids:
+                self.cards[item.id].setVisible(False)
+        for item in shown:
             card = self.cards[item.id]
-            show = self._matches(item, words)
-            card.setVisible(show)
-            if show:
-                card.set_view(view, list_width)
-                self.flow.addWidget(card)
-                visible += 1
+            card.setVisible(True)
+            card.set_view(view, list_width, card_width)
+            card.set_selected(item.id in self._selected)
+            self.flow.addWidget(card)
+        visible = len(shown)
+        self._visible_order = [i.id for i in shown]
+        if self._focus_id not in shown_ids:
+            self._focus_id = None
+        self._update_selection_bar()
         self.flow.invalidate()
         self.card_area.updateGeometry()
         if self.fav_btn.isChecked():
@@ -558,7 +614,7 @@ class MainWindow(QMainWindow):
         if self.tag_filter:
             title += "  ·  " + ", ".join(f"#{t}" for t in sorted(self.tag_filter, key=fold))
         self.section_title.setText(title)
-        self.section_count.setText(T.ITEMS_COUNT.format(n=visible) + (f"  ·  “{self.search.text()}”" if words else ""))
+        self.section_count.setText(T.ITEMS_COUNT.format(n=visible) + (f'  ·  "{self.search.text()}"' if words else ""))
         self._update_subtitle()
         n_hidden = sum(1 for i in self.ctx.items if not self._supported(i))
         self.hidden_btn.setVisible(n_hidden > 0)
@@ -577,6 +633,11 @@ class MainWindow(QMainWindow):
             f=sum(1 for i in self.ctx.items if i.favorite),
             r=len(self.ctx.runner.running_ids()),
         ))
+
+    def _on_finished_extras(self, item_id: str, _rc, _runtime: float) -> None:
+        item = self.ctx.items_by_id.get(item_id)
+        if item and item.saves and item.backup_saves_on_exit:
+            self.backup_item_saves(item_id, quiet=True)
 
     def _resolve_target(self, item) -> str | None:
         """Kart ikonları için öğenin aktif OS'teki hedef dosya yolu (çözülemezse None)."""
@@ -712,6 +773,7 @@ class MainWindow(QMainWindow):
         if health.get("restart") and st["fails"] >= 2 and self._restarts.get(item_id, 0) < limit:
             self._restarts[item_id] = self._restarts.get(item_id, 0) + 1
             self.log_panel.append(item_id, "error", T.MON_HEALTH_RESTART.format(m=msg, n=self._restarts[item_id], t=limit))
+            self.notify(item.name, T.MON_HEALTH_RESTART.format(m=msg, n=self._restarts[item_id], t=limit), error=True)
             self._pending_restart.add(item_id)
             self.ctx.runner.stop(item_id)
 
@@ -833,8 +895,63 @@ class MainWindow(QMainWindow):
 
     def resizeEvent(self, event) -> None:  # noqa: N802
         super().resizeEvent(event)
-        if self.ctx.settings.view == "list" and hasattr(self, "scroll"):
-            QTimer.singleShot(0, self._apply_filters)
+        if hasattr(self, "_relayout_timer"):
+            self._relayout_timer.start()
+
+    # ================================================================== #
+    # Ayarlar penceresi (#81), ilk açılış sihirbazı (#19), yardım
+    # ================================================================== #
+    _EXAMPLE_IDS = {"windows-oyunu", "windows-game", "http-sunucu", "http-server", "localhost-8000",
+                    "sistem-raporu", "system-report", "kucuk-resim-onbellegi", "thumbnail-cache"}
+
+    def open_settings_dialog(self) -> None:
+        dlg = SettingsDialog(self, self.ctx.config.raw_settings(), self.ctx.os_name)
+        if dlg.exec() != QDialog.DialogCode.Accepted or dlg.result is None:
+            return
+        self._apply_settings(dlg.result, dlg.language_changed)
+
+    def _apply_settings(self, data: dict, language_changed: bool) -> None:
+        try:
+            self.ctx.config.write_settings(data)
+        except LauncherError as err:
+            show_error(self, "settings.json", err)
+            return
+        if language_changed:
+            self.statusBar().showMessage(T.LANG_RESTART, 3000)
+            restart_app(self)
+            return
+        self.reload_config()
+        apply_theme(QApplication.instance(), self.ctx.app_dir, self.ctx.settings.theme)
+        self.log_panel._rerender()
+        self.statusBar().showMessage(T.SET_SAVED, 4000)
+
+    def open_setup_wizard(self) -> None:
+        wiz = SetupWizard(self, self.ctx.config.raw_settings(), self.ctx.os_name,
+                          lambda: self.scan_items("programs"), lambda: self.scan_items("games"))
+        accepted = wiz.exec() == QDialog.DialogCode.Accepted
+        raw = self.ctx.config.raw_settings()
+        if not accepted:
+            raw["setup_done"] = True  # iptal edilse de bir daha otomatik açılmasın (⚙ menüsünden açılabilir)
+            try:
+                self.ctx.config.write_settings(raw)
+            except LauncherError:
+                pass
+            return
+        raw.update(wiz.settings_patch)
+        if wiz.remove_examples:
+            ids = {i.id for i in self.ctx.items if i.id in self._EXAMPLE_IDS}
+            if ids:
+                self._config_write(lambda: self.ctx.config.delete_items(ids))
+            for g in list(self.ctx.groups):
+                if g.id in ("gelistirme-modu", "dev-mode"):
+                    self._config_write(lambda gid=g.id: self.ctx.config.delete_group(gid))
+        self._apply_settings(raw, wiz.settings_patch.get("language") != self.ctx.config.raw_settings().get("language"))
+
+    def show_help(self) -> None:
+        box = QMessageBox(self)
+        box.setWindowTitle(T.HELP_TITLE)
+        box.setText(T.HELP_TEXT)
+        box.exec()
 
     def show_stats(self) -> None:
         StatsDialog(self, self.ctx.history, {i.id: i.name for i in self.ctx.items}).exec()
@@ -873,6 +990,8 @@ class MainWindow(QMainWindow):
             if card and not self.ctx.runner.is_running(item.id):
                 card.set_check(self.ctx.check(item))
         self._update_drive_labels()
+        if hasattr(self, "disk_label"):
+            self._update_disk_label()
 
     def _rebuild_drive_labels(self) -> None:
         for lbl in self.drive_labels:
@@ -972,6 +1091,12 @@ class MainWindow(QMainWindow):
         self.ctx.runner.run_utility(f"mount:{spec.name}", argv)
 
     def _on_utility_done(self, key: str, rc: int, text: str) -> None:
+        if key == "fast-startup":
+            if rc == 0:
+                QMessageBox.information(self, T.FS_TITLE, T.FS_DONE)
+            else:
+                show_error(self, T.FS_TITLE, system.explain_fast_startup_failure(rc))
+            return
         if key == "reboot":
             if rc != 0:
                 if self.ctx.os_name == "windows":
@@ -1028,7 +1153,18 @@ class MainWindow(QMainWindow):
             show_error(self, "apps.json", err)
             return False
         self.reload_config()
+        self._show_undo()
         return True
+
+    def eventFilter(self, obj, event) -> bool:  # noqa: N802
+        if event.type() == QEvent.Type.KeyPress and obj in (self.scroll, self.search):
+            if self.handle_nav_key(event):
+                return True
+        return super().eventFilter(obj, event)
+
+    def keyPressEvent(self, event) -> None:  # noqa: N802
+        if not self.handle_nav_key(event):
+            super().keyPressEvent(event)
 
     def _open_editor(self, raw: dict | None, title: str) -> dict | None:
         dlg = ItemEditorDialog(self, raw, self.ctx.settings.drives, self.ctx.os_name, title)
@@ -1194,6 +1330,7 @@ class MainWindow(QMainWindow):
 
     def _on_error(self, item_id: str, err: LauncherError) -> None:
         name = self.ctx.items_by_id[item_id].name if item_id in self.ctx.items_by_id else item_id
+        self.notify(name, err.title, error=True)
         item = self.ctx.items_by_id.get(item_id)
         profile = item.profile_for(self.ctx.os_name) if item else None
         if err.code == "exit_code" and profile and profile.restart_on_crash and self._restarts.get(item_id, 0) < 3:

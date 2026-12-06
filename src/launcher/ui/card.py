@@ -72,6 +72,12 @@ class AppCard(QFrame):
     duplicate_requested = Signal(str)
     delete_requested = Signal(str)
     drop_requested = Signal(str, str)   # taşınan öğe, önüne bırakılan öğe
+    select_toggled = Signal(str)        # Ctrl+tık: çoklu seçim
+    activated = Signal(str)             # çift tık: çalışıyorsa öne getir, değilse başlat
+    focus_requested = Signal(str)       # sağ tık → pencereyi öne getir
+    cover_requested = Signal(str)
+    saves_backup_requested = Signal(str)
+    saves_restore_requested = Signal(str)
 
     # Ana pencere tarafından atanır: öğenin aktif OS'teki çözülmüş hedefi (exe ikonu için)
     resolve_target: Callable[[AppItem], str | None] | None = None
@@ -90,6 +96,7 @@ class AppCard(QFrame):
         self._dry_run = False
         self._view = "grid"
         self._list_width = 0
+        self._width = 0
         self._drag_start: QPoint | None = None
         self.setAcceptDrops(True)
         self._build()
@@ -222,7 +229,7 @@ class AppCard(QFrame):
         for w in (self, self.icon_label, self.category_chip):
             self._repolish(w)
         if self._view != "grid":  # yeni etiket rozetleri görünüm moduna uysun
-            self.set_view(self._view, self._list_width)
+            self.set_view(self._view, self._list_width, self._width)
 
     def set_check(self, check: CheckResult) -> None:
         self._check = check
@@ -320,6 +327,12 @@ class AppCard(QFrame):
         menu.addAction(T.MENU_DUPLICATE, lambda: self.duplicate_requested.emit(self.item.id))
         menu.addSeparator()
         menu.addAction(T.MENU_PREVIEW, lambda: self.preview_requested.emit(self.item.id))
+        if self._running:
+            menu.addAction(T.MENU_FOCUS, lambda: self.focus_requested.emit(self.item.id))
+        menu.addAction(T.MENU_COVER, lambda: self.cover_requested.emit(self.item.id))
+        if self.item.saves:
+            menu.addAction(T.MENU_SAVES_BACKUP, lambda: self.saves_backup_requested.emit(self.item.id))
+            menu.addAction(T.MENU_SAVES_RESTORE, lambda: self.saves_restore_requested.emit(self.item.id))
         menu.addAction(T.MENU_OPEN_FOLDER, lambda: self.open_folder_requested.emit(self.item.id))
         menu.addSeparator()
         fav = menu.addAction(T.FAV_REMOVE if self.item.favorite else T.FAV_ADD)
@@ -351,9 +364,10 @@ class AppCard(QFrame):
     # ------------------------------------------------------------------ #
     # Görünüm modları: grid (varsayılan) / compact / list
     # ------------------------------------------------------------------ #
-    def set_view(self, mode: str, list_width: int = 0) -> None:
+    def set_view(self, mode: str, list_width: int = 0, width: int = 0) -> None:
         self._view = mode
         self._list_width = list_width
+        self._width = width or self._width
         is_list, is_compact = mode == "list", mode == "compact"
         self.root_layout.setDirection(QBoxLayout.Direction.LeftToRight if is_list else QBoxLayout.Direction.TopToBottom)
         for w in [self.category_chip, *self.tag_labels]:
@@ -374,13 +388,13 @@ class AppCard(QFrame):
             self.root_layout.setSpacing(14)
             self.primary.setFixedWidth(130)
         elif is_compact:
-            self.setFixedSize(QSize(236, 148))
+            self.setFixedSize(QSize(self._width if self._width else 236, 148))
             self.root_layout.setContentsMargins(14, 12, 14, 12)
             self.root_layout.setSpacing(8)
             self.primary.setMinimumWidth(0)
             self.primary.setMaximumWidth(16777215)
         else:
-            self.setFixedSize(QSize(CARD_WIDTH, CARD_HEIGHT))
+            self.setFixedSize(QSize(self._width if self._width else CARD_WIDTH, CARD_HEIGHT))
             self.root_layout.setContentsMargins(16, 14, 16, 14)
             self.root_layout.setSpacing(7)
             self.primary.setMinimumWidth(0)
@@ -392,8 +406,24 @@ class AppCard(QFrame):
     # ------------------------------------------------------------------ #
     def mousePressEvent(self, event: QMouseEvent) -> None:  # noqa: N802
         if event.button() == Qt.MouseButton.LeftButton:
+            if event.modifiers() & (Qt.KeyboardModifier.ControlModifier | Qt.KeyboardModifier.MetaModifier):
+                self.select_toggled.emit(self.item.id)
+                return
             self._drag_start = event.position().toPoint()
         super().mousePressEvent(event)
+
+    def mouseDoubleClickEvent(self, event: QMouseEvent) -> None:  # noqa: N802
+        if event.button() == Qt.MouseButton.LeftButton:
+            self.activated.emit(self.item.id)
+        super().mouseDoubleClickEvent(event)
+
+    def set_selected(self, on: bool) -> None:
+        self.setProperty("selected", "true" if on else "false")
+        self._repolish(self)
+
+    def set_focused(self, on: bool) -> None:
+        self.setProperty("focused", "true" if on else "false")
+        self._repolish(self)
 
     def mouseMoveEvent(self, event: QMouseEvent) -> None:  # noqa: N802
         if (AppCard.drag_enabled and self._drag_start is not None

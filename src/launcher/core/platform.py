@@ -273,12 +273,12 @@ def _check_profile(profile: Profile, resolver: PathResolver) -> CheckResult:
         if os.path.isdir(resolved):
             return CheckResult(Status.ERROR, _("Hedef bir klasör, dosya olmalı:\n{p}", "Target is a folder; it must be a file:\n{p}", p=resolved), warnings)
         if os_name == "linux" and profile.type == "executable":
-            if resolved.lower().endswith((".exe", ".msi", ".bat")):
+            if resolved.lower().endswith((".exe", ".msi", ".bat")) and not profile.runner:
                 warnings.append(
                     _("Windows dosyası Linux'ta doğrudan çalışmayabilir; wine/Proton ile 'command' türü önerilir.",
                       "Windows files may not run directly on Linux; use the 'command' type with wine/Proton.")
                 )
-            elif not os.access(resolved, os.X_OK):
+            elif not profile.runner and not os.access(resolved, os.X_OK):
                 return CheckResult(
                     Status.ERROR,
                     _("Dosyanın çalıştırma izni yok:\n{p}\nÇözüm: chmod +x \"{p}\"",

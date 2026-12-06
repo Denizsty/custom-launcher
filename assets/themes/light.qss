@@ -337,3 +337,16 @@ QLineEdit#QuickInput { font-size: 15pt; padding: 12px 14px; border-radius: 10px;
 QListWidget#QuickList { background: transparent; border: none; font-size: 11pt; }
 QListWidget#QuickList::item { padding: 8px 10px; border-radius: 8px; }
 QListWidget#QuickList::item:selected { background: rgba(139, 92, 246, 0.25); color: #111827; border-left: 3px solid #8b5cf6; }
+
+/* v1.5: seçim, klavye odağı, seçim çubuğu, ayarlar */
+#Card[selected="true"] { border: 2px solid #8b5cf6; background: qlineargradient(x1:0, y1:0, x2:0, y2:1, stop:0 #1e1a33, stop:1 #16142a); }
+#Card[focused="true"] { border: 2px solid #2563eb; }
+#SelectionBar { background: rgba(139, 92, 246, 0.14); border: 1px solid rgba(139, 92, 246, 0.45); border-radius: 10px; }
+#SelectionBar QLabel { background: transparent; color: #6d28d9; font-weight: 700; }
+#UndoButton { color: #1d4ed8; background: transparent; border: none; font-weight: 700; }
+#UndoButton:hover { color: #111827; }
+#DiskWarn { color: #c2410c; background: rgba(251, 146, 60, 0.12); }
+#DiskBad { color: #e11d48; background: rgba(244, 63, 94, 0.14); }
+#LogSearch { padding: 4px 8px; min-width: 160px; }
+#WizardTitle { font-size: 16pt; font-weight: 800; color: #111827; background: transparent; }
+#WizardText { color: #4b5563; background: transparent; }

@@ -59,6 +59,9 @@ def main() -> int:
                                "Configuration root (holds config/ and data/). Default: user directory"))
     parser.add_argument("--quick", action="store_true",
                         help=_("Hızlı başlatıcıyı aç (sistem kısayoluna atayın)", "Open the quick launcher (bind it to a system shortcut)"))
+    parser.add_argument("--minimized", action="store_true",
+                        help=_("Pencereyi açmadan sistem tepsisinde başla (otomatik başlatma için)",
+                               "Start in the system tray without opening the window (for autostart)"))
     parser.add_argument("--reboot-other", action="store_true",
                         help=_("Diğer işletim sistemine yeniden başlat", "Reboot into the other operating system"))
     parser.add_argument("--update", action="store_true",
@@ -100,4 +103,4 @@ def main() -> int:
                 "Could not start the GUI: PySide6 not found ({e}).\nInstall: pip install PySide6   (or install.sh / install.ps1)",
                 e=exc), file=sys.stderr)
         return 1
-    return run_gui(root, APP_DIR, dry_run=args.dry_run, quick=args.quick)
+    return run_gui(root, APP_DIR, dry_run=args.dry_run, quick=args.quick, minimized=args.minimized)

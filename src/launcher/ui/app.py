@@ -31,7 +31,7 @@ def _early_settings(root: Path) -> dict:
         return {}
 
 
-def run_gui(root: Path, app_dir: Path, dry_run: bool = False, quick: bool = False) -> int:
+def run_gui(root: Path, app_dir: Path, dry_run: bool = False, quick: bool = False, minimized: bool = False) -> int:
     QApplication.setApplicationName(APP_NAME)
     QApplication.setDesktopFileName("custom-launcher")  # Wayland app-id → .desktop eşleşmesi
     app = QApplication.instance() or QApplication(sys.argv)
@@ -46,7 +46,7 @@ def run_gui(root: Path, app_dir: Path, dry_run: bool = False, quick: bool = Fals
     early = _early_settings(root)
     theme = early.get("theme", "dark")
     apply_theme(app, app_dir, theme)
-    animate = bool(early.get("animations", True)) and not quick
+    animate = bool(early.get("animations", True)) and not quick and not minimized
 
     splash = None
     if animate:
@@ -61,6 +61,8 @@ def run_gui(root: Path, app_dir: Path, dry_run: bool = False, quick: bool = Fals
 
     if quick:
         win.open_quick()
+    elif minimized and win.tray is not None:
+        pass  # yalnızca tepside çalış; tepsi simgesine tıklayınca pencere açılır
     elif splash is not None:
         splash.set_status(T.SPLASH_READY)
         splash.finish(win.show_animated)

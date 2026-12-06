@@ -1,0 +1,270 @@
+"""Ayarlar penceresi (#81) ve sürücü algılama (#82).
+
+settings.json'u elle düzenlemeye gerek bırakmaz; '_' ile başlayan yorumlar ve
+bilinmeyen alanlar korunur.
+"""
+
+from __future__ import annotations
+
+import copy
+from typing import Any
+
+from PySide6.QtCore import Qt
+from PySide6.QtWidgets import (
+    QCheckBox,
+    QComboBox,
+    QDialog,
+    QDialogButtonBox,
+    QDoubleSpinBox,
+    QFormLayout,
+    QHBoxLayout,
+    QHeaderView,
+    QLabel,
+    QLineEdit,
+    QPushButton,
+    QSpinBox,
+    QTableWidget,
+    QTableWidgetItem,
+    QTabWidget,
+    QVBoxLayout,
+    QWidget,
+)
+
+from .. import strings as T
+from ..core.system import detect_drives, merge_detected
+from ..core.models import DriveSpec
+
+_DRIVE_COLS = ("alias", "label", "linux", "windows", "device", "uuid")
+
+
+class DrivesTable(QWidget):
+    """Sürücü takma adları tablosu + 'Sürücüleri algıla'."""
+
+    def __init__(self, drives: dict[str, Any], os_name: str):
+        super().__init__()
+        self.os_name = os_name
+        lay = QVBoxLayout(self)
+        info = QLabel(T.SET_DRIVES_INFO)
+        info.setWordWrap(True)
+        info.setObjectName("WizardText")
+        lay.addWidget(info)
+        self.table = QTableWidget(0, len(_DRIVE_COLS))
+        self.table.setHorizontalHeaderLabels([T.SET_DRV_ALIAS, T.SET_DRV_LABEL, "Linux", "Windows", T.SET_DRV_DEVICE, "UUID"])
+        self.table.horizontalHeader().setSectionResizeMode(QHeaderView.ResizeMode.Interactive)
+        self.table.horizontalHeader().setStretchLastSection(True)
+        self.table.verticalHeader().setVisible(False)
+        for col, width in enumerate((90, 130, 230, 80, 200)):
+            self.table.setColumnWidth(col, width)
+        lay.addWidget(self.table, 1)
+        row = QHBoxLayout()
+        detect = QPushButton(T.SET_DRV_DETECT)
+        detect.setObjectName("Primary")
+        detect.clicked.connect(self.detect)
+        add = QPushButton(T.SET_DRV_ADD)
+        add.clicked.connect(lambda: self._add_row("", {}))
+        remove = QPushButton(T.SET_DRV_REMOVE)
+        remove.clicked.connect(lambda: self.table.removeRow(self.table.currentRow()) if self.table.currentRow() >= 0 else None)
+        row.addWidget(detect)
+        row.addWidget(add)
+        row.addWidget(remove)
+        row.addStretch(1)
+        lay.addLayout(row)
+        self._extra: dict[str, dict] = {}  # tabloda olmayan alanlar ('_not' gibi) korunur
+        for alias, spec in drives.items():
+            if alias.startswith("_") or not isinstance(spec, dict):
+                continue
+            self._add_row(alias, spec)
+
+    def _add_row(self, alias: str, spec: dict[str, Any]) -> None:
+        r = self.table.rowCount()
+        self.table.insertRow(r)
+        values = [alias, spec.get("label", ""), spec.get("linux") or "", spec.get("windows") or "",
+                  spec.get("device") or "", spec.get("uuid") or ""]
+        for c, v in enumerate(values):
+            self.table.setItem(r, c, QTableWidgetItem(str(v)))
+        self._extra[alias] = {k: v for k, v in spec.items() if k not in _DRIVE_COLS}
+
+    def drives(self) -> dict[str, Any]:
+        out: dict[str, Any] = {}
+        for r in range(self.table.rowCount()):
+            cells = [(self.table.item(r, c).text().strip() if self.table.item(r, c) else "") for c in range(len(_DRIVE_COLS))]
+            alias = cells[0]
+            if not alias:
+                continue
+            spec = dict(self._extra.get(alias, {}))
+            for key, value in zip(_DRIVE_COLS[1:], cells[1:]):
+                if value:
+                    spec[key] = value
+                elif key in ("linux", "windows", "device", "uuid"):
+                    spec[key] = None
+            out[alias] = spec
+        return out
+
+    def detect(self) -> None:
+        current = self.drives()
+        existing = {k: DriveSpec(k) for k in current}
+        merged = merge_detected(current, detect_drives(existing), self.os_name)
+        self.table.setRowCount(0)
+        self._extra.clear()
+        for alias, spec in merged.items():
+            self._add_row(alias, spec)
+
+
+class SettingsDialog(QDialog):
+    """Sonuç: self.result (yazılacak ayar sözlüğü), self.language_changed."""
+
+    def __init__(self, parent: QWidget, raw: dict[str, Any], os_name: str):
+        super().__init__(parent)
+        self.setWindowTitle(T.SET_TITLE)
+        self.resize(860, 600)
+        self.raw = copy.deepcopy(raw)
+        self.result: dict[str, Any] | None = None
+        self.language_changed = False
+        lay = QVBoxLayout(self)
+        tabs = QTabWidget()
+        lay.addWidget(tabs, 1)
+
+        def combo(options: list[tuple[str, str]], value: str) -> QComboBox:
+            c = QComboBox()
+            for v, label in options:
+                c.addItem(label, v)
+            c.setCurrentIndex(max(c.findData(value), 0))
+            return c
+
+        def check(text: str, value: bool) -> QCheckBox:
+            c = QCheckBox(text)
+            c.setChecked(bool(value))
+            return c
+
+        # --- Genel ---
+        general = QWidget()
+        f = QFormLayout(general)
+        self.language = combo([("auto", T.SET_LANG_AUTO), ("tr", "Türkçe"), ("en", "English")], raw.get("language", "auto"))
+        self.theme = combo([("dark", T.THEME_DARK), ("light", T.THEME_LIGHT), ("auto", T.THEME_AUTO)], raw.get("theme", "dark"))
+        self.view = combo([("grid", T.VIEW_GRID), ("compact", T.VIEW_COMPACT), ("list", T.VIEW_LIST)], raw.get("view", "grid"))
+        self.sort = combo([("favorites", T.SORT_FAVORITES), ("name", T.SORT_NAME), ("usage", T.SORT_USAGE),
+                           ("manual", T.SORT_MANUAL)], raw.get("sort", "favorites"))
+        f.addRow(T.SET_LANGUAGE, self.language)
+        f.addRow(T.VIEW_THEME, self.theme)
+        f.addRow(T.VIEW_LAYOUT, self.view)
+        f.addRow(T.VIEW_SORT, self.sort)
+        self.animations = check(T.SET_ANIMATIONS, raw.get("animations", True))
+        self.tray = check(T.SET_TRAY, raw.get("minimize_to_tray", True))
+        self.notifications = check(T.SET_NOTIFICATIONS, raw.get("notifications", True))
+        self.updates = check(T.SET_UPDATES, raw.get("check_updates", True))
+        self.hide_unsupported = check(T.SET_HIDE_UNSUPPORTED, raw.get("hide_unsupported", True))
+        for w in (self.animations, self.tray, self.notifications, self.updates, self.hide_unsupported):
+            f.addRow("", w)
+        tabs.addTab(general, T.ED_TAB_GENERAL)
+
+        # --- Başlatma ---
+        launch = QWidget()
+        f2 = QFormLayout(launch)
+        self.confirm = check(T.SET_CONFIRM_DANGEROUS, raw.get("confirm_dangerous", True))
+        self.dry_run = check(T.SET_DRY_RUN, raw.get("dry_run", False))
+        self.timeout = QDoubleSpinBox()
+        self.timeout.setRange(1, 3600)
+        self.timeout.setSuffix(" s")
+        self.timeout.setValue(float(raw.get("command_timeout", 60)))
+        self.grace = QDoubleSpinBox()
+        self.grace.setRange(0, 120)
+        self.grace.setSuffix(" s")
+        self.grace.setValue(float(raw.get("stop_grace_seconds", 5)))
+        self.shell = QLineEdit(raw.get("shell_linux", "/bin/bash"))
+        self.editor = QLineEdit(raw.get("editor", ""))
+        self.editor.setPlaceholderText("kate --line {line} {file}")
+        f2.addRow("", self.confirm)
+        f2.addRow("", self.dry_run)
+        f2.addRow(T.SET_CMD_TIMEOUT, self.timeout)
+        f2.addRow(T.SET_STOP_GRACE, self.grace)
+        f2.addRow(T.SET_SHELL, self.shell)
+        f2.addRow(T.SET_EDITOR, self.editor)
+        tabs.addTab(launch, T.SET_TAB_LAUNCH)
+
+        # --- Sürücüler ---
+        self.drives = DrivesTable(raw.get("drives") or {}, os_name)
+        tabs.addTab(self.drives, T.SET_TAB_DRIVES)
+
+        # --- Gelişmiş ---
+        adv = QWidget()
+        f3 = QFormLayout(adv)
+        self.sgdb = QLineEdit(raw.get("steamgriddb_api_key", ""))
+        self.sgdb.setEchoMode(QLineEdit.EchoMode.Password)
+        self.sgdb.setPlaceholderText("steamgriddb.com → Preferences → API")
+        self.reboot_target = QLineEdit(raw.get("reboot_target", ""))
+        self.reboot_target.setPlaceholderText(T.BOOT_AUTO)
+        self.disk_warn = QSpinBox()
+        self.disk_warn.setRange(0, 50)
+        self.disk_warn.setSuffix(" %")
+        self.disk_warn.setValue(int(raw.get("disk_warn_percent", 10)))
+        self.recent = QSpinBox()
+        self.recent.setRange(0, 30)
+        self.recent.setValue(int(raw.get("recent_limit", 8)))
+        self.log_lines = QSpinBox()
+        self.log_lines.setRange(100, 100000)
+        self.log_lines.setValue(int(raw.get("log_max_lines", 5000)))
+        self.refresh = QDoubleSpinBox()
+        self.refresh.setRange(1, 600)
+        self.refresh.setSuffix(" s")
+        self.refresh.setValue(float(raw.get("status_refresh_seconds", 5)))
+        f3.addRow(T.SET_SGDB, self.sgdb)
+        f3.addRow(T.SET_REBOOT_TARGET, self.reboot_target)
+        f3.addRow(T.SET_DISK_WARN, self.disk_warn)
+        f3.addRow(T.SET_RECENT, self.recent)
+        f3.addRow(T.SET_LOG_LINES, self.log_lines)
+        f3.addRow(T.SET_REFRESH, self.refresh)
+        tabs.addTab(adv, T.SET_TAB_ADVANCED)
+
+        self.error = QLabel()
+        self.error.setObjectName("FormError")
+        self.error.setWordWrap(True)
+        self.error.hide()
+        lay.addWidget(self.error)
+        buttons = QDialogButtonBox()
+        save = QPushButton(T.ED_SAVE)
+        save.setObjectName("Primary")
+        save.clicked.connect(self._save)
+        cancel = QPushButton(T.DLG_CANCEL)
+        cancel.clicked.connect(self.reject)
+        buttons.addButton(save, QDialogButtonBox.ButtonRole.AcceptRole)
+        buttons.addButton(cancel, QDialogButtonBox.ButtonRole.RejectRole)
+        lay.addWidget(buttons)
+
+    def collect(self) -> dict[str, Any]:
+        r = copy.deepcopy(self.raw)
+        r.update({
+            "language": self.language.currentData(), "theme": self.theme.currentData(),
+            "view": self.view.currentData(), "sort": self.sort.currentData(),
+            "animations": self.animations.isChecked(), "minimize_to_tray": self.tray.isChecked(),
+            "notifications": self.notifications.isChecked(), "check_updates": self.updates.isChecked(),
+            "hide_unsupported": self.hide_unsupported.isChecked(),
+            "confirm_dangerous": self.confirm.isChecked(), "dry_run": self.dry_run.isChecked(),
+            "command_timeout": self.timeout.value(), "stop_grace_seconds": self.grace.value(),
+            "shell_linux": self.shell.text().strip() or "/bin/bash", "editor": self.editor.text().strip(),
+            "steamgriddb_api_key": self.sgdb.text().strip(), "reboot_target": self.reboot_target.text().strip(),
+            "disk_warn_percent": self.disk_warn.value(), "recent_limit": self.recent.value(),
+            "log_max_lines": self.log_lines.value(), "status_refresh_seconds": self.refresh.value(),
+        })
+        comments = {k: v for k, v in (self.raw.get("drives") or {}).items() if k.startswith("_")}
+        r["drives"] = {**comments, **self.drives.drives()}
+        return r
+
+    def _save(self) -> None:
+        from ..core.schema import SETTINGS_SCHEMA, validate
+
+        data = self.collect()
+        errs = validate(data, SETTINGS_SCHEMA)
+        if errs:
+            self.error.setText("⚠ " + "\n⚠ ".join(str(e) for e in errs[:6]))
+            self.error.show()
+            return
+        self.language_changed = data.get("language") != self.raw.get("language")
+        self.result = data
+        self.accept()
+
+
+def help_text() -> str:
+    return T.HELP_TEXT
+
+
+__all__ = ["SettingsDialog", "DrivesTable", "help_text", "Qt"]

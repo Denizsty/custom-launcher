@@ -144,6 +144,23 @@ def scan_steam(os_name: str, drives: dict[str, DriveSpec]) -> list[Candidate]:
     return list(found.values())
 
 
+def list_proton_versions() -> list[tuple[str, str]]:
+    """Yüklü Proton sürümleri: (ad, klasör). Steam'in kendi Proton'ları + compatibilitytools.d (GE-Proton…)."""
+    home = Path.home()
+    found: dict[str, str] = {}
+    for root in steam_roots("linux", {}):
+        for p in sorted((root / "steamapps" / "common").glob("Proton*")):
+            if (p / "proton").is_file():
+                found.setdefault(p.name, str(p))
+        for p in sorted((root / "compatibilitytools.d").glob("*")):
+            if (p / "proton").is_file():
+                found.setdefault(p.name, str(p))
+    for p in sorted((home / ".local/share/Steam/compatibilitytools.d").glob("*")):
+        if (p / "proton").is_file():
+            found.setdefault(p.name, str(p))
+    return sorted(found.items(), reverse=True)
+
+
 # --------------------------------------------------------------------------- #
 # Heroic (Epic / GOG) ve Lutris
 # --------------------------------------------------------------------------- #
@@ -205,9 +222,134 @@ def scan_lutris(os_name: str) -> list[Candidate]:
     return out
 
 
+# --------------------------------------------------------------------------- #
+# Windows mağazaları: Epic, GOG, Ubisoft, EA, Battle.net (#61)
+# --------------------------------------------------------------------------- #
+def _windows_roots(os_name: str, drives: dict[str, DriveSpec]) -> list[tuple[Path, str | None]]:
+    """(Windows sistem diskinin kökü, sürücü takma adı). Linux'tan bağlı Windows diski de taranır."""
+    if os_name == "windows":
+        return [(Path(os.environ.get("SystemDrive", "C:") + "\\"), None)]
+    out = []
+    for spec in drives.values():
+        root = spec.root_for("linux")
+        if root and (Path(root) / "Windows" / "System32").is_dir():
+            out.append((Path(root), spec.name))
+    return out
+
+
+def _win_path(path: Path, root: Path, alias: str | None) -> str:
+    """Linux'tan okunan Windows yolunu ${ALIAS}/… biçimine çevirir (Windows'ta olduğu gibi bırakır)."""
+    if alias is None:
+        return str(path).replace("\\", "/")
+    return "${" + alias + "}/" + path.relative_to(root).as_posix()
+
+
+def scan_epic(os_name: str, drives: dict[str, DriveSpec]) -> list[Candidate]:
+    out = []
+    for root, alias in _windows_roots(os_name, drives):
+        manifests = root / "ProgramData" / "Epic" / "EpicGamesLauncher" / "Data" / "Manifests"
+        for item in manifests.glob("*.item"):
+            try:
+                d = json.loads(item.read_text(encoding="utf-8", errors="replace"))
+            except (OSError, ValueError):
+                continue
+            if d.get("bIsIncompleteInstall") or not d.get("AppName"):
+                continue
+            ns, cat, app = d.get("CatalogNamespace", ""), d.get("CatalogItemId", ""), d["AppName"]
+            url = f"com.epicgames.launcher://apps/{ns}%3A{cat}%3A{app}?action=launch&silent=true" if ns and cat \
+                else f"com.epicgames.launcher://apps/{app}?action=launch&silent=true"
+            profile = {"type": "url", "target": url}
+            loc = d.get("InstallLocation", "")
+            if loc and alias:
+                win_rel = loc.replace("\\", "/").split(":/", 1)[-1]
+                profile["check_path"] = "${" + alias + "}/" + win_rel
+            cand = Candidate(name=d.get("DisplayName") or app, category="Oyun", source="epic", os_name="windows",
+                             profile=profile, description="Epic Games", tags=["epic"])
+            cand.key = f"epic|{app}"
+            out.append(cand)
+    return out
+
+
+def _registry_rows(paths: list[str]) -> list[tuple[str, dict[str, str]]]:
+    """Windows kayıt defterinden (yalnızca Windows'ta) alt anahtar → değerler."""
+    try:
+        import winreg  # type: ignore[import-not-found]
+    except ImportError:
+        return []
+    rows = []
+    for full in paths:
+        hive_name, _sep, sub_path = full.partition("\\")
+        hive = {"HKLM": winreg.HKEY_LOCAL_MACHINE, "HKCU": winreg.HKEY_CURRENT_USER}[hive_name]
+        try:
+            with winreg.OpenKey(hive, sub_path) as key:
+                for i in range(winreg.QueryInfoKey(key)[0]):
+                    name = winreg.EnumKey(key, i)
+                    values = {}
+                    try:
+                        with winreg.OpenKey(key, name) as sub:
+                            for j in range(winreg.QueryInfoKey(sub)[1]):
+                                vname, vdata, _t = winreg.EnumValue(sub, j)
+                                values[vname] = str(vdata)
+                    except OSError:
+                        continue
+                    rows.append((name, values))
+        except OSError:
+            continue
+    return rows
+
+
+def scan_windows_stores(os_name: str) -> list[Candidate]:
+    """GOG, Ubisoft Connect, EA ve Battle.net oyunları (Windows kayıt defterinden)."""
+    if os_name != "windows":
+        return []
+    out: list[Candidate] = []
+    for gid, v in _registry_rows([r"HKLM\SOFTWARE\WOW6432Node\GOG.com\Games", r"HKLM\SOFTWARE\GOG.com\Games"]):
+        exe = v.get("exe") or (os.path.join(v.get("path", ""), v.get("exeFile", "")) if v.get("exeFile") else "")
+        if not exe or not v.get("gameName"):
+            continue
+        profile = {"type": "executable", "target": exe.replace("\\", "/")}
+        if v.get("workingDir") or v.get("path"):
+            profile["working_dir"] = (v.get("workingDir") or v["path"]).replace("\\", "/")
+        cand = Candidate(v["gameName"], "Oyun", "gog", "windows", profile, description="GOG", tags=["gog"])
+        cand.key = f"gog|{gid}"
+        out.append(cand)
+    for uid, v in _registry_rows([r"HKLM\SOFTWARE\WOW6432Node\Ubisoft\Launcher\Installs"]):
+        folder = v.get("InstallDir", "").rstrip("/\\")
+        if not folder:
+            continue
+        cand = Candidate(os.path.basename(folder) or f"Ubisoft {uid}", "Oyun", "ubisoft", "windows",
+                         {"type": "url", "target": f"uplay://launch/{uid}/0", "check_path": folder.replace("\\", "/")},
+                         description="Ubisoft Connect", tags=["ubisoft"])
+        cand.key = f"ubisoft|{uid}"
+        out.append(cand)
+    # EA ve Battle.net: kaldırma kayıtlarından yayıncıya göre
+    uninstall = [r"HKLM\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall",
+                 r"HKLM\SOFTWARE\WOW6432Node\Microsoft\Windows\CurrentVersion\Uninstall",
+                 r"HKCU\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall"]
+    publishers = {"electronic arts": "ea", "blizzard entertainment": "battlenet", "riot games": "riot"}
+    for key, v in _registry_rows(uninstall):
+        pub = (v.get("Publisher") or "").lower()
+        store = next((s for p, s in publishers.items() if p in pub), None)
+        name = v.get("DisplayName") or ""
+        if not store or not name or re.search(r"app|launcher|battle\.net|vanguard|client|uninstall", name, re.I):
+            continue
+        icon = (v.get("DisplayIcon") or "").split(",")[0].strip('"')
+        if not icon.lower().endswith(".exe"):
+            continue
+        cand = Candidate(name, "Oyun", store, "windows", {"type": "executable", "target": icon.replace("\\", "/")},
+                         description={"ea": "EA", "battlenet": "Battle.net", "riot": "Riot"}[store], tags=[store])
+        cand.key = f"{store}|{key}"
+        out.append(cand)
+    return out
+
+
 def scan_games(os_name: str, drives: dict[str, DriveSpec]) -> list[Candidate]:
-    games = scan_steam(os_name, drives) + scan_heroic(os_name) + scan_lutris(os_name)
-    return sorted(games, key=lambda c: c.name.casefold())
+    games = (scan_steam(os_name, drives) + scan_heroic(os_name) + scan_lutris(os_name)
+             + scan_epic(os_name, drives) + scan_windows_stores(os_name))
+    unique: dict[str, Candidate] = {}
+    for g in games:
+        unique.setdefault(g.key, g)
+    return sorted(unique.values(), key=lambda c: c.name.casefold())
 
 
 if __name__ == "__main__":  # hızlı elle deneme: python -m launcher.core.games

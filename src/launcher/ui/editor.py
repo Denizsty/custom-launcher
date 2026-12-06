@@ -12,7 +12,7 @@ import shlex
 from pathlib import Path
 from typing import Any
 
-from PySide6.QtCore import Qt
+from PySide6.QtCore import Qt, QTime
 from PySide6.QtWidgets import (
     QCheckBox,
     QComboBox,
@@ -29,6 +29,7 @@ from PySide6.QtWidgets import (
     QScrollArea,
     QSpinBox,
     QTabWidget,
+    QTimeEdit,
     QToolButton,
     QVBoxLayout,
     QWidget,
@@ -165,6 +166,38 @@ class ProfileEditor(QWidget):
         form.addRow(T.ED_HEALTH_URL, self.health_url)
         form.addRow("", self.health_restart)
 
+        # Linux'a özel: Windows programları (Wine/Proton) ve oyun araçları (#22, #23)
+        self.runner = QComboBox()
+        self.proton = QComboBox()
+        self.prefix = _PathField(convert, directory=True)
+        self.wrap_gamemode = QCheckBox("GameMode (gamemoderun)")
+        self.wrap_mangohud = QCheckBox("MangoHud")
+        self.wrap_gamescope = QCheckBox("gamescope")
+        self.gamescope_args = QLineEdit()
+        self.gamescope_args.setPlaceholderText("-f -W 1920 -H 1080 -r 144")
+        if os_name == "linux":
+            sec = QLabel(T.ED_WINE_TITLE)
+            sec.setObjectName("FormSection")
+            form.addRow(sec)
+            for value, label in ((None, T.ED_NONE), ("wine", "Wine"), ("proton", "Proton"), ("umu", "umu-run (Proton, Steam'siz)")):
+                self.runner.addItem(label, value)
+            self.proton.setEditable(True)
+            self.proton.addItem("", "")
+            from ..core.games import list_proton_versions
+
+            for name, path in list_proton_versions():
+                self.proton.addItem(name, path)
+            form.addRow(T.ED_RUNNER, self.runner)
+            form.addRow(T.ED_PROTON, self.proton)
+            form.addRow(T.ED_PREFIX, self.prefix)
+            sec2 = QLabel(T.ED_TOOLS_TITLE)
+            sec2.setObjectName("FormSection")
+            form.addRow(sec2)
+            form.addRow("", self.wrap_gamemode)
+            form.addRow("", self.wrap_mangohud)
+            form.addRow("", self.wrap_gamescope)
+            form.addRow(T.ED_GAMESCOPE_ARGS, self.gamescope_args)
+
         self._load(raw or {})
         self.enabled.toggled.connect(self.body.setEnabled)
         self.body.setEnabled(self.enabled.isChecked())
@@ -187,6 +220,22 @@ class ProfileEditor(QWidget):
         self.health_port.setValue(int(health.get("port") or 0))
         self.health_url.setText(health.get("url") or "")
         self.health_restart.setChecked(bool(health.get("restart")))
+        if self.os_name == "linux":
+            self.runner.setCurrentIndex(max(self.runner.findData(raw.get("runner")), 0))
+            proton = raw.get("proton_path") or ""
+            idx = self.proton.findData(proton)
+            if idx >= 0:
+                self.proton.setCurrentIndex(idx)
+            else:
+                self.proton.setEditText(proton)
+            self.prefix.setText(raw.get("wine_prefix") or "")
+            wrappers = raw.get("wrappers") or []
+            self.wrap_gamemode.setChecked(any(w.split()[0] == "gamemoderun" for w in wrappers if w.strip()))
+            self.wrap_mangohud.setChecked(any(w.split()[0] == "mangohud" for w in wrappers if w.strip()))
+            gs = next((w for w in wrappers if w.strip().startswith("gamescope")), None)
+            self.wrap_gamescope.setChecked(gs is not None)
+            if gs:
+                self.gamescope_args.setText(gs.strip()[len("gamescope"):].replace(" --", "").strip())
 
     def to_raw(self) -> dict[str, Any] | None:
         if not self.enabled.isChecked():
@@ -232,6 +281,21 @@ class ProfileEditor(QWidget):
         if not (health.get("port") or health.get("url")):
             health = {}
         put("health", health)
+        if self.os_name == "linux":
+            put("runner", self.runner.currentData())
+            proton_text = self.proton.currentText().strip()
+            proton_path = self.proton.currentData() if self.proton.findText(proton_text) >= 0 else proton_text
+            put("proton_path", proton_path if raw.get("runner") in ("proton", "umu") else None)
+            put("wine_prefix", self.prefix.text())
+            wrappers = [w for w in (raw.get("wrappers") or [])
+                        if w.strip() and w.split()[0] not in ("gamemoderun", "mangohud", "gamescope")]
+            if self.wrap_gamemode.isChecked():
+                wrappers.append("gamemoderun")
+            if self.wrap_mangohud.isChecked():
+                wrappers.append("mangohud")
+            if self.wrap_gamescope.isChecked():
+                wrappers.append(f"gamescope {self.gamescope_args.text().strip()}".strip())
+            put("wrappers", wrappers)
         return raw
 
 
@@ -294,6 +358,8 @@ class ItemEditorDialog(QDialog):
         form.addRow("", self.autostart)
         tabs.addTab(general, T.ED_TAB_GENERAL)
 
+        tabs.addTab(self._build_schedule_tab(convert), T.ED_TAB_SCHEDULE)
+
         profiles = self.original.get("profiles") or {}
         self.profile_editors: dict[str, ProfileEditor] = {}
         # Aktif OS sekmesi önce gelsin
@@ -324,6 +390,75 @@ class ItemEditorDialog(QDialog):
         self.item_id.textEdited.connect(lambda _t: setattr(self, "_id_touched", True))
         self.name.setFocus()
 
+    def _build_schedule_tab(self, convert) -> QWidget:
+        """Zamanlanmış başlat/durdur kuralları (#27) ve oyun kayıt klasörleri (#48)."""
+        w = QWidget()
+        lay = QVBoxLayout(w)
+        sec = QLabel(T.ED_SCHEDULE_TITLE)
+        sec.setObjectName("FormSection")
+        lay.addWidget(sec)
+        hint = QLabel(T.ED_SCHEDULE_HINT)
+        hint.setObjectName("CardMeta")
+        hint.setWordWrap(True)
+        lay.addWidget(hint)
+        rules = list(self.original.get("schedule") or [])
+        self.schedule_rows = []
+        day_names = T.ED_DAYS.split(",")
+        for idx in range(3):
+            rule = rules[idx] if idx < len(rules) else None
+            row = QHBoxLayout()
+            enabled = QCheckBox()
+            enabled.setChecked(rule is not None)
+            time_edit = QTimeEdit()
+            time_edit.setDisplayFormat("HH:mm")
+            if rule:
+                time_edit.setTime(QTime.fromString(rule.get("time", "00:00"), "HH:mm"))
+            action = QComboBox()
+            action.addItem(T.ED_ACTION_START, "start")
+            action.addItem(T.ED_ACTION_STOP, "stop")
+            if rule:
+                action.setCurrentIndex(max(action.findData(rule.get("action", "start")), 0))
+            days = []
+            selected_days = (rule or {}).get("days") or list(range(7))
+            row.addWidget(enabled)
+            row.addWidget(time_edit)
+            row.addWidget(action)
+            for d, name in enumerate(day_names):
+                cb = QCheckBox(name)
+                cb.setChecked(d in selected_days)
+                days.append(cb)
+                row.addWidget(cb)
+            row.addStretch(1)
+            lay.addLayout(row)
+            self.schedule_rows.append((enabled, time_edit, action, days))
+
+        sec2 = QLabel(T.ED_SAVES_TITLE)
+        sec2.setObjectName("FormSection")
+        lay.addSpacing(12)
+        lay.addWidget(sec2)
+        hint2 = QLabel(T.ED_SAVES_HINT)
+        hint2.setObjectName("CardMeta")
+        hint2.setWordWrap(True)
+        lay.addWidget(hint2)
+        self.saves = QPlainTextEdit("\n".join(self.original.get("saves") or []))
+        self.saves.setFixedHeight(90)
+        self.saves.setPlaceholderText("${HOME}/.local/share/Factorio/saves")
+        lay.addWidget(self.saves)
+        add = QPushButton(T.ED_SAVES_ADD)
+
+        def add_folder() -> None:
+            path = QFileDialog.getExistingDirectory(self, T.ED_BROWSE, str(Path.home()))
+            if path:
+                self.saves.appendPlainText(convert(path))
+
+        add.clicked.connect(add_folder)
+        lay.addWidget(add)
+        self.backup_on_exit = QCheckBox(T.ED_SAVES_ON_EXIT)
+        self.backup_on_exit.setChecked(bool(self.original.get("backup_saves_on_exit")))
+        lay.addWidget(self.backup_on_exit)
+        lay.addStretch(1)
+        return w
+
     def _auto_id(self, text: str) -> None:
         if not self._id_touched:
             self.item_id.setText(slugify(text))
@@ -347,6 +482,17 @@ class ItemEditorDialog(QDialog):
         put("autostart", self.autostart.isChecked())
         override = self.os_override.currentData()
         put("os_override", None if override == "auto" else override)
+        schedule = []
+        for enabled, time_edit, action, days in self.schedule_rows:
+            if enabled.isChecked():
+                chosen = [d for d, cb in enumerate(days) if cb.isChecked()]
+                rule = {"time": time_edit.time().toString("HH:mm"), "action": action.currentData()}
+                if chosen and len(chosen) < 7:
+                    rule["days"] = chosen
+                schedule.append(rule)
+        put("schedule", schedule)
+        put("saves", _lines(self.saves))
+        put("backup_saves_on_exit", self.backup_on_exit.isChecked())
         profiles = {k: v for k, v in raw.get("profiles", {}).items() if k.startswith("_")}
         for os_key, editor in self.profile_editors.items():
             p = editor.to_raw()
@@ -354,7 +500,8 @@ class ItemEditorDialog(QDialog):
                 profiles[os_key] = p
         raw["profiles"] = profiles
         # Sözlükte alan sırası okunaklı kalsın
-        order = ["id", "name", "description", "category", "tags", "favorite", "autostart", "os_override", "icon", "profiles"]
+        order = ["id", "name", "description", "category", "tags", "favorite", "autostart", "os_override", "icon",
+                 "schedule", "saves", "backup_saves_on_exit", "profiles"]
         return {k: raw[k] for k in order if k in raw} | {k: v for k, v in raw.items() if k not in order}
 
     def _save(self) -> None:

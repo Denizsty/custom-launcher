@@ -83,6 +83,10 @@ class Profile:
     timeout: float | None = None
     restart_on_crash: bool = False
     health: dict[str, Any] | None = None   # {"url"|"host"+"port", "interval", "grace", "restart", "max_restarts"}
+    runner: str | None = None              # Linux'ta .exe için: "wine" | "proton" | "umu"
+    wine_prefix: str | None = None         # WINEPREFIX / Proton compatdata klasörü
+    proton_path: str | None = None         # Proton klasörü (içinde "proton" betiği olan)
+    wrappers: list[str] = field(default_factory=list)  # ["gamemoderun", "mangohud", "gamescope -f --"]
 
     @classmethod
     def from_dict(cls, data: dict[str, Any]) -> "Profile":
@@ -100,6 +104,10 @@ class Profile:
             timeout=data.get("timeout"),
             restart_on_crash=bool(data.get("restart_on_crash", False)),
             health=dict(data["health"]) if data.get("health") else None,
+            runner=data.get("runner") or None,
+            wine_prefix=data.get("wine_prefix") or None,
+            proton_path=data.get("proton_path") or None,
+            wrappers=list(data.get("wrappers") or []),
         )
 
 
@@ -116,6 +124,9 @@ class AppItem:
     os_override: str = "auto"
     icon: str | None = None
     autostart: bool = False
+    schedule: list[dict[str, Any]] = field(default_factory=list)  # [{"time": "08:30", "days": [0..6], "action": "start"}]
+    saves: list[str] = field(default_factory=list)                # oyun kayıt klasörleri (yer tutuculu)
+    backup_saves_on_exit: bool = False
     profiles: dict[str, Profile] = field(default_factory=dict)
 
     @classmethod
@@ -130,6 +141,9 @@ class AppItem:
             os_override=data.get("os_override", "auto"),
             icon=data.get("icon"),
             autostart=bool(data.get("autostart", False)),
+            schedule=list(data.get("schedule") or []),
+            saves=list(data.get("saves") or []),
+            backup_saves_on_exit=bool(data.get("backup_saves_on_exit", False)),
             profiles={
                 os_name: Profile.from_dict(p)
                 for os_name, p in (data.get("profiles") or {}).items()
@@ -170,6 +184,7 @@ class DriveSpec:
     linux: str | None = None
     windows: str | None = None
     device: str | None = None  # Linux'ta udisksctl ile bağlamak için blok aygıtı
+    uuid: str | None = None    # bölüm UUID'si / birim seri no (iki OS'te aynı diski eşleştirmek için)
 
     def root_for(self, os_name: str) -> str | None:
         return self.linux if os_name == "linux" else self.windows
@@ -202,6 +217,10 @@ class Settings:
     minimize_to_tray: bool = True  # pencere kapatılınca sistem tepsisinde çalışmaya devam et
     reboot_target: str = ""        # diğer OS'in önyükleme kaydı adı (boşsa otomatik bulunur)
     animations: bool = True        # açılış ekranı ve kart animasyonları
+    notifications: bool = True     # çökme, sağlık hatası, güncelleme için masaüstü bildirimi
+    steamgriddb_api_key: str = ""  # kapak indirmek için (steamgriddb.com → Preferences → API)
+    setup_done: bool = True        # ilk açılış sihirbazı tamamlandı mı
+    disk_warn_percent: int = 10    # boş alan bu yüzdenin altına düşünce uyar
 
     @classmethod
     def from_dict(cls, data: dict[str, Any]) -> "Settings":
@@ -212,6 +231,7 @@ class Settings:
                 linux=spec.get("linux"),
                 windows=spec.get("windows"),
                 device=spec.get("device"),
+                uuid=spec.get("uuid"),
             )
             for name, spec in (data.get("drives") or {}).items()
             if not name.startswith("_")
@@ -239,4 +259,8 @@ class Settings:
             minimize_to_tray=bool(data.get("minimize_to_tray", defaults.minimize_to_tray)),
             reboot_target=data.get("reboot_target", defaults.reboot_target) or "",
             animations=bool(data.get("animations", defaults.animations)),
+            notifications=bool(data.get("notifications", defaults.notifications)),
+            steamgriddb_api_key=data.get("steamgriddb_api_key", "") or "",
+            setup_done=bool(data.get("setup_done", defaults.setup_done)),
+            disk_warn_percent=int(data.get("disk_warn_percent", defaults.disk_warn_percent)),
         )

@@ -1,0 +1,257 @@
+"""Sistem yardımcıları: sürücü algılama sihirbazı, disk doluluğu, Windows Hızlı Başlatma,
+çalışan uygulamanın penceresini öne getirme.
+"""
+
+from __future__ import annotations
+
+import json
+import os
+import re
+import shutil
+import string
+import subprocess
+import sys
+from dataclasses import dataclass
+from pathlib import Path
+
+from ..i18n import _
+from .errors import LauncherError
+from .models import DriveSpec
+
+
+# --------------------------------------------------------------------------- #
+# Sürücü algılama (#82)
+# --------------------------------------------------------------------------- #
+@dataclass
+class DetectedDrive:
+    alias: str
+    label: str
+    path: str            # aktif OS'teki kök yol
+    fstype: str
+    uuid: str            # Linux UUID / Windows birim seri no (eşleştirme için)
+    device: str | None   # Linux: /dev/disk/by-uuid/…
+    size: str
+    is_windows: bool     # içinde Windows klasörü var mı
+
+
+def _alias_from(label: str, fallback: str, taken: set[str]) -> str:
+    base = re.sub(r"[^A-Za-z0-9]+", "_", label).strip("_").upper() or fallback
+    if not base[0].isalpha():
+        base = "D_" + base
+    alias, n = base, 2
+    while alias in taken:
+        alias = f"{base}_{n}"
+        n += 1
+    taken.add(alias)
+    return alias
+
+
+def detect_drives(existing: dict[str, DriveSpec]) -> list[DetectedDrive]:
+    """Bağlı NTFS / exFAT / FAT bölümlerini (Linux) veya sürücü harflerini (Windows) listeler."""
+    taken = set(existing)
+    return _detect_windows(taken) if sys.platform.startswith("win") else _detect_linux(taken)
+
+
+def _detect_linux(taken: set[str]) -> list[DetectedDrive]:
+    if not shutil.which("lsblk"):
+        return []
+    try:
+        cp = subprocess.run(["lsblk", "-J", "-o", "NAME,FSTYPE,LABEL,UUID,MOUNTPOINTS,SIZE"],
+                            capture_output=True, text=True, timeout=10)
+        tree = json.loads(cp.stdout or "{}").get("blockdevices", [])
+    except (OSError, ValueError, subprocess.SubprocessError):
+        return []
+    out: list[DetectedDrive] = []
+
+    def walk(nodes):
+        for n in nodes:
+            fs = (n.get("fstype") or "").lower()
+            mounts = [m for m in (n.get("mountpoints") or []) if m]
+            if fs in ("ntfs", "ntfs3", "exfat", "vfat") and n.get("uuid"):
+                mount = mounts[0] if mounts else ""
+                if not mount or mount in ("/boot/efi", "/efi", "/boot"):  # bağlı olmayan / önyükleme bölümleri
+                    walk(n.get("children") or [])
+                    continue
+                is_win = bool(mount) and (Path(mount) / "Windows" / "System32").is_dir()
+                label = n.get("label") or ("Windows" if is_win else n.get("name", "disk"))
+                alias = "WIN_C" if is_win and "WIN_C" not in taken else _alias_from(label, "DISK", taken)
+                taken.add(alias)
+                out.append(DetectedDrive(alias, f"Windows (C:)" if is_win else label, mount, fs, n["uuid"],
+                                         f"/dev/disk/by-uuid/{n['uuid']}", n.get("size") or "", is_win))
+            walk(n.get("children") or [])
+
+    walk(tree)
+    return out
+
+
+def _detect_windows(taken: set[str]) -> list[DetectedDrive]:
+    import ctypes
+
+    out: list[DetectedDrive] = []
+    mask = ctypes.windll.kernel32.GetLogicalDrives()
+    for i, letter in enumerate(string.ascii_uppercase):
+        if not mask & (1 << i):
+            continue
+        root = f"{letter}:\\"
+        if ctypes.windll.kernel32.GetDriveTypeW(root) not in (2, 3):  # çıkarılabilir / sabit disk
+            continue
+        name_buf, fs_buf = ctypes.create_unicode_buffer(261), ctypes.create_unicode_buffer(261)
+        serial = ctypes.c_uint32()
+        if not ctypes.windll.kernel32.GetVolumeInformationW(root, name_buf, 261, ctypes.byref(serial), None, None, fs_buf, 261):
+            continue
+        is_win = letter == os.environ.get("SystemDrive", "C:")[0]
+        label = name_buf.value or f"{letter}:"
+        alias = "WIN_C" if is_win and "WIN_C" not in taken else _alias_from(label, f"DRIVE_{letter}", taken)
+        taken.add(alias)
+        try:
+            total = shutil.disk_usage(root).total
+            size = f"{total / 1024 ** 3:.0f}G"
+        except OSError:
+            size = ""
+        out.append(DetectedDrive(alias, f"Windows ({letter}:)" if is_win else f"{label} ({letter}:)", root,
+                                 fs_buf.value.lower(), f"{serial.value:08X}", None, size, is_win))
+    return out
+
+
+def same_volume(uuid_a: str | None, uuid_b: str | None) -> bool:
+    """Linux UUID'si ile Windows seri numarası aynı birimi mi gösteriyor?
+
+    NTFS: Linux 16 hane gösterir, Windows son 8 haneyi. FAT/exFAT: 'AB12-CD34' ↔ 'AB12CD34'.
+    """
+    if not uuid_a or not uuid_b:
+        return False
+    a = uuid_a.replace("-", "").upper()
+    b = uuid_b.replace("-", "").upper()
+    return a == b or a.endswith(b) or b.endswith(a)
+
+
+def merge_detected(drives: dict[str, dict], detected: list[DetectedDrive], os_name: str) -> dict[str, dict]:
+    """Algılanan sürücüleri settings.json 'drives' sözlüğüne ekler; aynı birim diğer OS'ten
+    zaten tanımlıysa (UUID/seri eşleşmesi) yalnızca bu OS'in yolunu doldurur."""
+    out = {k: (dict(v) if isinstance(v, dict) else v) for k, v in drives.items()}  # '_not' gibi yorumlar korunur
+    for d in detected:
+        target = next((k for k, v in out.items() if isinstance(v, dict) and same_volume(v.get("uuid"), d.uuid)), None)
+        if target is None:
+            target = next((k for k, v in out.items() if isinstance(v, dict) and v.get(os_name) == d.path), None)
+        if target is None and d.is_windows:
+            # UUID'siz "Windows (C:)" tanımı (ör. örnek ayarlardaki WIN_C) sistem diskiyle eşleşsin
+            target = next((k for k, v in out.items() if isinstance(v, dict) and not v.get("uuid")
+                           and str(v.get("windows") or "").upper().startswith("C:")), None)
+        entry = out.setdefault(target or d.alias, {"label": d.label})
+        entry[os_name] = d.path
+        entry.setdefault("uuid", d.uuid)
+        if d.device and os_name == "linux":
+            entry["device"] = d.device
+    return out
+
+
+# --------------------------------------------------------------------------- #
+# Disk doluluğu (#46)
+# --------------------------------------------------------------------------- #
+def free_percent(path: str) -> tuple[float, int] | None:
+    """(boş yüzde, boş bayt) — yol yoksa None."""
+    try:
+        usage = shutil.disk_usage(path)
+    except OSError:
+        return None
+    return (usage.free * 100 / usage.total if usage.total else 0.0), usage.free
+
+
+def system_root() -> str:
+    return (os.environ.get("SystemDrive", "C:") + "\\") if sys.platform.startswith("win") else "/"
+
+
+def human_size(n: int) -> str:
+    for unit in ("B", "KB", "MB", "GB", "TB"):
+        if n < 1024 or unit == "TB":
+            return f"{n:.0f} {unit}" if unit in ("B", "KB") else f"{n:.1f} {unit}"
+        n /= 1024
+    return f"{n:.1f} TB"
+
+
+# --------------------------------------------------------------------------- #
+# Windows Hızlı Başlatma (#42)
+# --------------------------------------------------------------------------- #
+def fast_startup_enabled() -> bool | None:
+    """Windows'ta Hızlı Başlatma açık mı (kayıt defteri okunur, yönetici gerekmez)."""
+    if not sys.platform.startswith("win"):
+        return None
+    try:
+        import winreg  # type: ignore[import-not-found]
+
+        with winreg.OpenKey(winreg.HKEY_LOCAL_MACHINE,
+                            r"SYSTEM\CurrentControlSet\Control\Session Manager\Power") as key:
+            return bool(winreg.QueryValueEx(key, "HiberbootEnabled")[0])
+    except OSError:
+        return None
+
+
+def disable_fast_startup_command() -> list[str]:
+    """Yönetici izniyle (UAC) hazırda bekletmeyi ve Hızlı Başlatma'yı kapatan komut."""
+    return ["powershell", "-NoProfile", "-Command",
+            "try { $p = Start-Process powercfg -ArgumentList '/h off' -Verb RunAs -Wait -PassThru; exit $p.ExitCode } "
+            "catch { exit 1223 }"]
+
+
+# --------------------------------------------------------------------------- #
+# Pencereyi öne getirme (#32)
+# --------------------------------------------------------------------------- #
+def focus_process_window(pid: int) -> bool:
+    """Süreç ağacına ait bir pencereyi öne getirmeye çalışır. Başarılıysa True.
+
+    Windows: EnumWindows + SetForegroundWindow. Linux: X11/XWayland pencereleri için wmctrl.
+    Yerel Wayland pencereleri güvenlik gereği dışarıdan öne getirilemez.
+    """
+    pids = {pid}
+    try:
+        import psutil
+
+        pids |= {c.pid for c in psutil.Process(pid).children(recursive=True)}
+    except Exception:  # noqa: BLE001
+        pass
+    if sys.platform.startswith("win"):
+        return _focus_windows(pids)
+    if shutil.which("wmctrl"):
+        try:
+            cp = subprocess.run(["wmctrl", "-lp"], capture_output=True, text=True, timeout=3)
+        except (OSError, subprocess.SubprocessError):
+            return False
+        for line in cp.stdout.splitlines():
+            parts = line.split(None, 4)
+            if len(parts) >= 3 and parts[2].isdigit() and int(parts[2]) in pids:
+                subprocess.run(["wmctrl", "-ia", parts[0]], capture_output=True, timeout=3)
+                return True
+    return False
+
+
+def _focus_windows(pids: set[int]) -> bool:
+    import ctypes
+    from ctypes import wintypes
+
+    user32 = ctypes.windll.user32
+    found: list[int] = []
+
+    @ctypes.WINFUNCTYPE(wintypes.BOOL, wintypes.HWND, wintypes.LPARAM)
+    def enum(hwnd, _lparam):
+        if not user32.IsWindowVisible(hwnd) or user32.GetWindowTextLengthW(hwnd) == 0:
+            return True
+        pid = wintypes.DWORD()
+        user32.GetWindowThreadProcessId(hwnd, ctypes.byref(pid))
+        if pid.value in pids:
+            found.append(hwnd)
+            return False
+        return True
+
+    user32.EnumWindows(enum, 0)
+    if not found:
+        return False
+    hwnd = found[0]
+    if user32.IsIconic(hwnd):
+        user32.ShowWindow(hwnd, 9)  # SW_RESTORE
+    return bool(user32.SetForegroundWindow(hwnd))
+
+
+def explain_fast_startup_failure(rc: int) -> LauncherError:
+    if rc == 1223:
+        return LauncherError(_("Yönetici izni verilmedi", "Administrator permission was not granted"), "", code="uac")
+    return LauncherError(_("Hızlı Başlatma kapatılamadı", "Could not turn off Fast Startup"), f"powercfg exit {rc}")

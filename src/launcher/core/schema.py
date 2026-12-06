@@ -41,6 +41,10 @@ PROFILE_SCHEMA: dict[str, Any] = {
         "interpreter": _OPT_STR,
         "timeout": {"type": ["number", "null"], "exclusiveMinimum": 0},
         "restart_on_crash": {"type": "boolean"},
+        "runner": {"enum": ["wine", "proton", "umu", None]},
+        "wine_prefix": _OPT_STR,
+        "proton_path": _OPT_STR,
+        "wrappers": {"type": "array", "items": {"type": "string", "minLength": 1}},
         "health": {
             "type": ["object", "null"],
             "additionalProperties": False,
@@ -73,6 +77,22 @@ ITEM_SCHEMA: dict[str, Any] = {
         "os_override": {"enum": list(OS_OVERRIDES)},
         "icon": _OPT_STR,
         "autostart": {"type": "boolean"},
+        "schedule": {
+            "type": "array",
+            "items": {
+                "type": "object",
+                "required": ["time", "action"],
+                "additionalProperties": False,
+                "patternProperties": _COMMENT,
+                "properties": {
+                    "time": {"type": "string", "pattern": r"^([01]\d|2[0-3]):[0-5]\d$"},
+                    "days": {"type": "array", "items": {"type": "integer", "minimum": 0}},
+                    "action": {"enum": ["start", "stop"]},
+                },
+            },
+        },
+        "saves": {"type": "array", "items": {"type": "string", "minLength": 1}},
+        "backup_saves_on_exit": {"type": "boolean"},
         "profiles": {
             "type": "object",
             "minProperties": 1,
@@ -118,6 +138,7 @@ DRIVE_SCHEMA: dict[str, Any] = {
         "linux": _OPT_STR,
         "windows": _OPT_STR,
         "device": _OPT_STR,
+        "uuid": _OPT_STR,
     },
 }
 
@@ -149,6 +170,10 @@ SETTINGS_SCHEMA: dict[str, Any] = {
         "minimize_to_tray": {"type": "boolean"},
         "reboot_target": {"type": "string"},
         "animations": {"type": "boolean"},
+        "notifications": {"type": "boolean"},
+        "steamgriddb_api_key": {"type": "string"},
+        "setup_done": {"type": "boolean"},
+        "disk_warn_percent": {"type": "integer", "minimum": 0},
     },
 }
 

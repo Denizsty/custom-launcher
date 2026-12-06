@@ -21,6 +21,11 @@ Her öğe için ayrı `linux` / `windows` profili tanımlanır; açılışta akt
 - **Canlı CPU/RAM**, 14 günlük kullanım grafiği, **sunucu sağlık kontrolü** ve otomatik yeniden başlatma.
 - **Otomatik yedekler**, zip ile dışa/içe aktarma, yapılandırmayı iki işletim sisteminin ortak diskinde kullanma.
 - **Açık/koyu tema**, ızgara/kompakt/liste görünümü, sürükle-bırak sıralama, uygulama içi güncelleme.
+- **Linux'ta Windows oyunları:** kart başına Wine / Proton / umu-run seçimi ve önek klasörü; **GameMode, MangoHud, gamescope** tek tıkla.
+- **Zamanlama** (ör. sunucuyu her hafta içi 08:30'da başlat, 23:00'te durdur), **oyun kaydı yedekleme** (çıkışta otomatik), **SteamGridDB kapakları**.
+- **Epic, GOG, Ubisoft, EA, Battle.net** oyunlarını tarama (Epic, Linux'tan bağlı Windows diskinden de bulunur).
+- **Ayarlar penceresi**, **ilk açılış sihirbazı**, **sürücü algılama** (aynı disk iki OS'te UUID/seri numarasıyla eşleşir).
+- **Klavyeyle gezinme**, **bulanık arama** (`steem` → Steam, `vsc` → VS Code), **çoklu seçim + toplu işlem**, **Ctrl+Z geri al**, masaüstü bildirimleri, log'da arama ve ANSI renkleri, disk doluluk uyarısı.
 
 ---
 
@@ -38,8 +43,11 @@ curl -fsSL https://raw.githubusercontent.com/Sashimiiiiiii/custom-launcher/main/
 ```
 
 ### Windows
-[Releases](https://github.com/Sashimiiiiiii/custom-launcher/releases/latest) sayfasından **CustomLauncher.exe** dosyasını indirip çalıştırın. Kurulum gerekmez; Python da gerekmez.
-İmzasız olduğu için SmartScreen ilk açılışta uyarı verebilir: **Ek bilgi → Yine de çalıştır**.
+[Releases](https://github.com/Sashimiiiiiii/custom-launcher/releases/latest) sayfasından:
+- **CustomLauncher-Setup.exe** (önerilen): Başlat menüsü ve masaüstü kısayolu, isteğe bağlı "Windows açılınca tepside başlat", `Ctrl+Alt+Space` hızlı başlatıcı kısayolu ve kaldırıcı ekler. Kullanıcı klasörüne kurulur, yönetici izni istemez.
+- **CustomLauncher.exe**: Kurulumsuz, taşınabilir tek dosya.
+
+Python gerekmez. İmzasız olduğu için SmartScreen ilk açılışta uyarı verebilir: **Ek bilgi → Yine de çalıştır**.
 
 ### Kaynak koddan (geliştiriciler)
 ```bash
@@ -81,8 +89,10 @@ Launcher en fazla 6 saatte bir yalnızca GitHub API'sine (`api.github.com`) son 
 | `custom-launcher --update` | Yeni sürümü denetler ve kurar |
 | `custom-launcher --quick` | Hızlı başlatıcıyı açar (launcher açıksa isteği ona iletir) |
 | `custom-launcher --reboot-other` | Diğer işletim sistemine yeniden başlatır (`--yes` ile onay sormaz) |
+| `custom-launcher --minimized` | Pencereyi açmadan sistem tepsisinde başlar (oturum açılışında otomatik başlatma için) |
 
-**Kısayollar:** `Ctrl+K` hızlı başlatıcı · `Ctrl+N` yeni öğe · `Ctrl+F` arama · `Esc` aramayı temizle · `F5` yeniden yükle · `Ctrl+L` log paneli.
+**Kısayollar:** `Ctrl+K` hızlı başlatıcı · `Ctrl+N` yeni öğe · `Ctrl+F` arama · `Esc` aramayı temizle · `F5` yeniden yükle · `Ctrl+L` log paneli · `Ctrl+,` ayarlar · `Ctrl+Z` geri al · `F1` tüm kısayollar.
+**Kartlarda:** ok tuşları gezinir · `Enter` başlatır (çalışıyorsa penceresini öne getirir) · `Boşluk` / `Ctrl+tık` seçer · `F` favori · `E` düzenle · `Delete` sil. Birden çok kart seçilince üstte toplu işlem çubuğu çıkar.
 
 **Hızlı başlatıcıyı genel bir kısayola atamak** (ör. `Super+Space`) için komut olarak `custom-launcher --quick` girin:
 - KDE: Sistem Ayarları → Klavye → Kısayollar → Yeni → Komut
@@ -161,6 +171,9 @@ Kartlara sağ tıklayıp **Düzenle / Çoğalt / Sil** seçilebilir. Elle düzen
 - Launcher, `LAUNCHER_ITEM_ID`, `LAUNCHER_OS` ve `LAUNCHER_LANG` ortam değişkenlerini her sürece verir.
 - `"autostart": true` olan öğeler launcher açılınca başlatılır (tehlikeli komut içerenler hariç).
 - `"icon"`: emoji, resim dosyası (`.png/.jpg/.svg/.ico`) veya Linux ikon teması adı (`org.vinegarhq.Sober`).
+- Linux profilinde Windows programları için `"runner": "wine" | "proton" | "umu"`, `"proton_path"`, `"wine_prefix"`; oyun araçları için `"wrappers": ["gamemoderun", "mangohud", "gamescope -f -W 1920 -H 1080"]`.
+- Öğe düzeyinde `"schedule": [{"time": "08:30", "action": "start", "days": [0,1,2,3,4]}]` (0 = Pazartesi), `"saves": ["${HOME}/.local/share/Oyun/saves"]`, `"backup_saves_on_exit": true`.
+- Hepsi editörde de var: **Zamanlama ve kayıtlar** sekmesi ve Linux sekmesinin altı.
 
 **Modlar (gruplar):** ＋ → **Yeni grup** ile ya da `apps.json`'da:
 ```json
@@ -247,6 +260,11 @@ Steam ile başlatılan oyunlarda takip edilen süreç `steam` komutudur, oyunun 
 | `minimize_to_tray` | `true` | Pencere kapatılınca sistem tepsisinde çalışmaya devam et |
 | `reboot_target` | `""` | Diğer işletim sisteminin önyükleme kaydı adı (boşsa otomatik bulunur) |
 | `animations` | `true` | Açılış ekranı ve kartların kademeli belirme animasyonu (▦ menüsünden de kapatılır) |
+| `notifications` | `true` | Çökme, sağlık hatası, güncelleme ve zamanlama için masaüstü bildirimi |
+| `steamgriddb_api_key` | `""` | Kapak indirmek için (steamgriddb.com → Preferences → API); yalnızca oyun adı gönderilir |
+| `disk_warn_percent` | `10` | Sistem diskinde boş alan bu yüzdenin altına inince uyar |
+
+Bu ayarların hepsi **⚙ → Ayarlar** (`Ctrl+,`) penceresinden de değiştirilebilir.
 | `check_updates` | `true` | Açılışta yeni sürümü denetle (en fazla 6 saatte bir) |
 
 ## 8. Klasör yapısı

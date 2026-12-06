@@ -50,6 +50,9 @@ DEFAULT_SETTINGS: dict[str, Any] = {
     "minimize_to_tray": True,
     "reboot_target": "",
     "animations": True,
+    "notifications": True,
+    "steamgriddb_api_key": "",
+    "disk_warn_percent": 10,
 }
 
 # json modülünün hata mesajlarının daha anlaşılır karşılıkları: (Türkçe, İngilizce)
@@ -129,6 +132,7 @@ class ConfigManager:
         self.settings_path = self.config_dir / "settings.json"
         self._raw_apps: dict[str, Any] | None = None
         self._read_only = False
+        self._undo: list[tuple[str, bytes]] = []   # (açıklama, önceki apps.json içeriği)
         self._lock = threading.Lock()
 
     # ------------------------------------------------------------------ #
@@ -259,12 +263,56 @@ class ConfigManager:
             )
         return self._raw_apps
 
-    def _write(self) -> None:
+    def _write(self, label: str = "") -> None:
         try:
+            if self.apps_path.exists():
+                self._undo.append((label, self.apps_path.read_bytes()))
+                del self._undo[:-20]  # son 20 değişiklik geri alınabilir
             atomic_write_json(self.apps_path, self._raw_apps)
         except OSError as exc:
             raise ConfigError(_("apps.json yazılamadı", "Could not write apps.json"), str(exc),
                               code="write_failed") from exc
+
+    @property
+    def can_undo(self) -> bool:
+        return bool(self._undo)
+
+    @property
+    def undo_label(self) -> str:
+        return self._undo[-1][0] if self._undo else ""
+
+    def undo(self) -> str | None:
+        """Son değişikliği geri alır; geri alınan işlemin açıklamasını döndürür."""
+        with self._lock:
+            if not self._undo:
+                return None
+            label, content = self._undo.pop()
+            data = json.loads(content.decode("utf-8-sig"))
+            atomic_write_json(self.apps_path, data)
+            self._raw_apps = data
+            return label
+
+    def bulk_update(self, ids: set[str], fn, label: str = "") -> int:
+        """Seçili öğelerin ham sözlüklerine fn uygular; tek seferde yazar. Değişen sayısını döndürür."""
+        with self._lock:
+            data = self._require_writable()
+            changed = 0
+            for raw in data.get("items", []):
+                if isinstance(raw, dict) and raw.get("id") in ids:
+                    fn(raw)
+                    self._check_raw(raw, ITEM_SCHEMA, raw["id"])
+                    changed += 1
+            if changed:
+                self._write(label)
+            return changed
+
+    def delete_items(self, ids: set[str]) -> None:
+        with self._lock:
+            data = self._require_writable()
+            data["items"] = [r for r in data.get("items", []) if not (isinstance(r, dict) and r.get("id") in ids)]
+            for g in data.get("groups", []):
+                g["items"] = [i for i in g.get("items", []) if i not in ids]
+            self._write("delete")
 
     def raw_item(self, item_id: str) -> dict[str, Any] | None:
         """Editör için öğenin ham JSON kopyası (bilinmeyen/yorum alanları dahil)."""
@@ -310,7 +358,7 @@ class ConfigManager:
                 self._check_raw(raw, ITEM_SCHEMA, raw["id"])
                 data.setdefault("items", []).append(raw)
                 added.append(raw["id"])
-            self._write()
+            self._write("add")
             return added
 
     def update_item(self, item_id: str, raw: dict[str, Any]) -> None:
@@ -329,7 +377,7 @@ class ConfigManager:
             if raw["id"] != item_id:  # gruplardaki referansları da güncelle
                 for g in data.get("groups", []):
                     g["items"] = [raw["id"] if i == item_id else i for i in g.get("items", [])]
-            self._write()
+            self._write("edit")
 
     def delete_item(self, item_id: str) -> None:
         with self._lock:
@@ -337,7 +385,7 @@ class ConfigManager:
             data["items"] = [r for r in data.get("items", []) if not (isinstance(r, dict) and r.get("id") == item_id)]
             for g in data.get("groups", []):
                 g["items"] = [i for i in g.get("items", []) if i != item_id]
-            self._write()
+            self._write("delete")
 
     def move_item(self, item_id: str, before_id: str | None) -> None:
         """Öğeyi before_id'nin önüne (None ise sona) taşır — elle sıralama için."""
@@ -350,7 +398,7 @@ class ConfigManager:
             items.remove(moving)
             idx = next((n for n, r in enumerate(items) if isinstance(r, dict) and r.get("id") == before_id), len(items))
             items.insert(idx, moving)
-            self._write()
+            self._write("move")
 
     def save_group(self, raw: dict[str, Any], old_id: str | None = None) -> str:
         with self._lock:
@@ -365,14 +413,14 @@ class ConfigManager:
                     break
             else:
                 groups.append(raw)
-            self._write()
+            self._write("group")
             return raw["id"]
 
     def delete_group(self, group_id: str) -> None:
         with self._lock:
             data = self._require_writable()
             data["groups"] = [g for g in data.get("groups", []) if g.get("id") != group_id]
-            self._write()
+            self._write("group")
 
     def _update_backup(self) -> None:
         try:
@@ -400,11 +448,7 @@ class ConfigManager:
             else:
                 raise ConfigError(_("Öğe bulunamadı", "Item not found"),
                                   _("'{i}' apps.json içinde yok.", "'{i}' is not in apps.json.", i=item_id))
-            try:
-                atomic_write_json(self.apps_path, self._raw_apps)
-            except OSError as exc:
-                raise ConfigError(_("apps.json yazılamadı", "Could not write apps.json"), str(exc),
-                                  code="write_failed") from exc
+            self._write("favorite")
 
     def find_item_line(self, item_id: str) -> int:
         """Öğenin apps.json'daki satır numarası (düzenleyicide doğrudan açmak için)."""
@@ -440,6 +484,23 @@ class ConfigManager:
                             "Invalid settings were ignored; default values are used instead."))
         merged = {**DEFAULT_SETTINGS, **data}
         return Settings.from_dict(merged), errors
+
+    def raw_settings(self) -> dict[str, Any]:
+        """settings.json'un ham hâli (yorumlar ve bilinmeyen alanlar dahil), varsayılanlarla tamamlanmış."""
+        data, _err = self._read_json(self.settings_path)
+        merged = dict(DEFAULT_SETTINGS)
+        if isinstance(data, dict):
+            merged.update(data)
+        return copy.deepcopy(merged)
+
+    def write_settings(self, data: dict[str, Any]) -> None:
+        errs = validate(data, SETTINGS_SCHEMA)
+        if errs:
+            raise ConfigError(_("Geçersiz ayarlar", "Invalid settings"), "\n".join(f"• {e}" for e in errs), code="invalid")
+        try:
+            atomic_write_json(self.settings_path, data)
+        except OSError as exc:
+            raise ConfigError(_("settings.json yazılamadı", "Could not write settings.json"), str(exc)) from exc
 
     def set_setting(self, key: str, value: Any) -> None:
         """Tek bir ayarı settings.json'a yazar; diğer anahtarlar ve yorumlar korunur."""

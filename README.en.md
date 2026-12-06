@@ -21,6 +21,11 @@ Each item has separate `linux` / `windows` profiles, and the active OS is detect
 - **Live CPU/RAM**, a 14-day usage chart, **server health checks** with automatic restarts.
 - **Automatic backups**, zip export/import, one shared configuration for both OSes on a shared disk.
 - **Light/dark themes**, grid/compact/list views, drag-and-drop ordering, in-app updates.
+- **Windows games on Linux:** per-card Wine / Proton / umu-run with a prefix folder; **GameMode, MangoHud, gamescope** with one tick.
+- **Schedules** (e.g. start a server every weekday at 08:30, stop it at 23:00), **game save backups** (automatic on exit), **SteamGridDB covers**.
+- Scans **Epic, GOG, Ubisoft, EA, Battle.net** games (Epic is also found on a Windows disk mounted in Linux).
+- **Settings window**, **first-run wizard**, **drive detection** (the same disk is matched across both OSes by UUID/serial).
+- **Keyboard navigation**, **fuzzy search** (`steem` → Steam, `vsc` → VS Code), **multi-select + bulk actions**, **Ctrl+Z undo**, desktop notifications, log search with ANSI colors, low-disk warning.
 
 ---
 
@@ -38,8 +43,11 @@ curl -fsSL https://raw.githubusercontent.com/Sashimiiiiiii/custom-launcher/main/
 ```
 
 ### Windows
-Download **CustomLauncher.exe** from the [Releases](https://github.com/Sashimiiiiiii/custom-launcher/releases/latest) page and run it. No installation and no Python needed.
-The exe is unsigned, so SmartScreen may warn on first launch: **More info → Run anyway**.
+From the [Releases](https://github.com/Sashimiiiiiii/custom-launcher/releases/latest) page:
+- **CustomLauncher-Setup.exe** (recommended): adds Start menu and desktop shortcuts, an optional "start in the tray with Windows", a `Ctrl+Alt+Space` quick-launcher shortcut and an uninstaller. Installs per user, no administrator rights needed.
+- **CustomLauncher.exe**: a portable single file, no installation.
+
+No Python needed. The exe is unsigned, so SmartScreen may warn on first launch: **More info → Run anyway**.
 
 ### From source (developers)
 ```bash
@@ -81,8 +89,10 @@ To share one list between both operating systems, put the configuration on a sha
 | `custom-launcher --update` | Checks for and installs a new version |
 | `custom-launcher --quick` | Opens the quick launcher (hands the request to the running launcher if open) |
 | `custom-launcher --reboot-other` | Restarts into the other operating system (`--yes` skips the prompt) |
+| `custom-launcher --minimized` | Starts in the system tray without opening the window (for autostart at login) |
 
-**Shortcuts:** `Ctrl+K` quick launcher · `Ctrl+N` new item · `Ctrl+F` search · `Esc` clear search · `F5` reload · `Ctrl+L` log panel.
+**Shortcuts:** `Ctrl+K` quick launcher · `Ctrl+N` new item · `Ctrl+F` search · `Esc` clear search · `F5` reload · `Ctrl+L` log panel · `Ctrl+,` settings · `Ctrl+Z` undo · `F1` all shortcuts.
+**On cards:** arrow keys navigate · `Enter` launches (or brings the window to front if running) · `Space` / `Ctrl+click` selects · `F` favorite · `E` edit · `Delete` removes. When several cards are selected, a bulk-action bar appears on top.
 
 **To bind the quick launcher to a global shortcut** (e.g. `Super+Space`), use the command `custom-launcher --quick`:
 - KDE: System Settings → Keyboard → Shortcuts → New → Command
@@ -161,6 +171,9 @@ Right-click a card for **Edit / Duplicate / Delete**. To edit by hand, the **⚙
 - Every process gets the `LAUNCHER_ITEM_ID`, `LAUNCHER_OS` and `LAUNCHER_LANG` environment variables.
 - Items with `"autostart": true` start when the launcher opens (except ones with dangerous commands).
 - `"icon"`: an emoji, an image file (`.png/.jpg/.svg/.ico`) or a Linux icon theme name (`org.vinegarhq.Sober`).
+- In a Linux profile, Windows programs use `"runner": "wine" | "proton" | "umu"`, `"proton_path"`, `"wine_prefix"`; gaming tools use `"wrappers": ["gamemoderun", "mangohud", "gamescope -f -W 1920 -H 1080"]`.
+- At item level: `"schedule": [{"time": "08:30", "action": "start", "days": [0,1,2,3,4]}]` (0 = Monday), `"saves": ["${HOME}/.local/share/Game/saves"]`, `"backup_saves_on_exit": true`.
+- All of these are in the editor too: the **Schedule & saves** tab and the bottom of the Linux tab.
 
 **Modes (groups):** ＋ → **New group**, or in `apps.json`:
 ```json
@@ -247,6 +260,11 @@ For Steam games, the tracked process is the `steam` command, not the game itself
 | `minimize_to_tray` | `true` | Keep running in the system tray when the window is closed |
 | `reboot_target` | `""` | Boot entry name of the other OS (detected automatically if empty) |
 | `animations` | `true` | Splash screen and staggered card fade-in (also toggled in the ▦ menu) |
+| `notifications` | `true` | Desktop notifications for crashes, health failures, updates and schedules |
+| `steamgriddb_api_key` | `""` | For downloading covers (steamgriddb.com → Preferences → API); only the game name is sent |
+| `disk_warn_percent` | `10` | Warn when free space on the system disk drops below this percentage |
+
+All of these can also be changed in **⚙ → Settings** (`Ctrl+,`).
 | `check_updates` | `true` | Check for a new version at startup (at most every 6 hours) |
 
 ## 8. Project layout

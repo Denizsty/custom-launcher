@@ -142,6 +142,59 @@ def default_interpreter(path: str, os_name: str) -> list[str]:
     return []  # doğrudan çalıştır (shebang + chmod +x gerekir)
 
 
+def default_prefix(item_id: str) -> str:
+    """Proton/umu için öğeye özel varsayılan önek klasörü."""
+    base = os.environ.get("XDG_DATA_HOME") or os.path.join(os.path.expanduser("~"), ".local", "share")
+    return os.path.join(base, "custom-launcher", "prefixes", item_id)
+
+
+def _runner_prefix(item: AppItem, profile, exp, env: dict[str, str], warnings: list[str]) -> list[str]:
+    """Linux'ta Windows programları için wine / Proton / umu-run komut öneki ve ortamı."""
+    prefix_dir = os.path.expanduser(exp(profile.wine_prefix)) if profile.wine_prefix else None
+    if profile.runner == "wine":
+        if prefix_dir:
+            env.setdefault("WINEPREFIX", prefix_dir)
+        if not shutil.which("wine"):
+            warnings.append(_("wine bulunamadı (sudo apt install wine).", "wine not found (sudo apt install wine)."))
+        return ["wine"]
+    if profile.runner == "proton":
+        proton = os.path.expanduser(exp(profile.proton_path)) if profile.proton_path else ""
+        script = os.path.join(proton, "proton")
+        if not proton or not os.path.isfile(script):
+            warnings.append(_("Proton klasörü bulunamadı: {p}", "Proton folder not found: {p}", p=proton or "-"))
+        env.setdefault("STEAM_COMPAT_DATA_PATH", prefix_dir or default_prefix(item.id))
+        steam_root = os.path.expanduser("~/.steam/steam")
+        env.setdefault("STEAM_COMPAT_CLIENT_INSTALL_PATH", steam_root)
+        return [script, "run"]
+    if profile.runner == "umu":
+        env.setdefault("WINEPREFIX", prefix_dir or default_prefix(item.id))
+        env.setdefault("GAMEID", "umu-0")
+        if profile.proton_path:
+            env.setdefault("PROTONPATH", os.path.expanduser(exp(profile.proton_path)))
+        if not shutil.which("umu-run"):
+            warnings.append(_("umu-run bulunamadı (umu-launcher kurun).", "umu-run not found (install umu-launcher)."))
+        return ["umu-run"]
+    return []
+
+
+def _wrapper_argv(profile, os_name: str, warnings: list[str]) -> list[str]:
+    """gamemoderun / mangohud / gamescope gibi sarmalayıcılar (yalnızca Linux)."""
+    if os_name != "linux" or not profile.wrappers:
+        return []
+    out: list[str] = []
+    for wrapper in profile.wrappers:
+        parts = shlex.split(wrapper)
+        if not parts:
+            continue
+        if not shutil.which(parts[0]):
+            warnings.append(_("'{w}' bulunamadı; kurulu değilse başlatma başarısız olur.",
+                              "'{w}' not found; the launch will fail if it isn't installed.", w=parts[0]))
+        if parts[0] == "gamescope" and "--" not in parts:
+            parts.append("--")
+        out.extend(parts)
+    return out
+
+
 def build_plan(item: AppItem, resolver: PathResolver, settings: Settings) -> LaunchPlan:
     """Bir öğenin aktif OS'te nasıl çalışacağını hesaplar (hiçbir şey çalıştırmaz)."""
     os_name = resolver.os_name
@@ -183,6 +236,9 @@ def build_plan(item: AppItem, resolver: PathResolver, settings: Settings) -> Lau
         cmd = exp(profile.target)
         if args:
             cmd = f"{cmd} {_join_cmd(args, os_name)}"
+        wrap = _wrapper_argv(profile, os_name, warnings)
+        if wrap:
+            cmd = f"{_join_cmd(wrap, os_name)} {cmd}"
         steps.append(shell_step("main", cmd))
     else:
         if profile.type == "script" or _looks_like_path(profile.target):
@@ -197,10 +253,12 @@ def build_plan(item: AppItem, resolver: PathResolver, settings: Settings) -> Lau
             prefix = []
         if os_name == "windows" and not prefix and target.lower().endswith((".cmd", ".bat")):
             prefix = ["cmd.exe", "/c"]  # .cmd dosyaları CreateProcess ile doğrudan çalışmaz
+        if os_name == "linux" and profile.runner and not prefix:
+            prefix = _runner_prefix(item, profile, exp, env, warnings)
         if os_name == "linux" and target.lower().endswith(".exe") and not prefix:
-            warnings.append(_("Windows .exe dosyası Linux'ta doğrudan çalışmaz; 'interpreter': \"wine\" ekleyin.",
-                              "Windows .exe files don't run directly on Linux; add 'interpreter': \"wine\"."))
-        argv = [*prefix, target, *args]
+            warnings.append(_("Windows .exe dosyası Linux'ta doğrudan çalışmaz; editörde Wine/Proton seçin.",
+                              "Windows .exe files don't run directly on Linux; pick Wine/Proton in the editor."))
+        argv = [*_wrapper_argv(profile, os_name, warnings), *prefix, target, *args]
         steps.append(Step("main", _join_cmd(argv, os_name), argv=argv))
 
     steps.extend(shell_step("post", exp(c)) for c in profile.post_commands)
@@ -443,6 +501,9 @@ class ProcessRunner:
 
     def _spawn(self, plan: LaunchPlan, step: Step, env: dict[str, str]):
         self.logs_dir.mkdir(parents=True, exist_ok=True)
+        for key in ("STEAM_COMPAT_DATA_PATH", "WINEPREFIX"):
+            if plan.env.get(key):
+                os.makedirs(plan.env[key], exist_ok=True)
         out_path = self.logs_dir / f"{plan.item_id}.out.log"
         err_path = self.logs_dir / f"{plan.item_id}.err.log"
         out_f = open(out_path, "wb")  # noqa: SIM115

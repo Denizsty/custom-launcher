@@ -101,6 +101,8 @@ class UpdateController(QObject):
             log.info("Yeni sürüm var: %s (mevcut %s)", result.version, __version__)
             if user:
                 self._offer(result)
+            elif hasattr(self.window, "notify"):
+                self.window.notify(T.UPD_TITLE, T.UPD_TIP_AVAILABLE.format(v=result.version, c=__version__))
         elif user:
             QMessageBox.information(self.window, T.UPD_TITLE, T.UPD_UP_TO_DATE.format(v=__version__))
 
