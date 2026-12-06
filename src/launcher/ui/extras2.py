@@ -144,6 +144,7 @@ class V16Mixin:
             self.log_panel.append(item.id, "info", T.DEPS_STARTING.format(n=self._name(dep)))
             self._skip_prelaunch.add(dep)
             self.request_start(dep)
+            self._skip_prelaunch.discard(dep)  # başlatılamadıysa bayrak sonraki el ile başlatmaya sızmasın
         self._deps_waiting[item.id] = time.monotonic()
         self.statusBar().showMessage(T.DEPS_WAITING.format(n=item.name), 5000)
         return False
@@ -241,7 +242,10 @@ class V16Mixin:
             cached = self._protondb.get(appid)
             if cached:
                 self._on_protondb(item_id, cached)
-        missing = {i: a for i, a in wanted.items() if not self._protondb.get(a)}
+        tried = getattr(self, "_protondb_tried", set())
+        self._protondb_tried = tried
+        missing = {i: a for i, a in wanted.items() if not self._protondb.get(a) and a not in tried}
+        tried.update(missing.values())
         if not missing:
             return
 

@@ -676,6 +676,10 @@ class ProcessRunner:
                 subprocess.run(["taskkill", "/PID", str(proc.pid), "/T"], capture_output=True)
             else:
                 os.killpg(proc.pid, signal.SIGTERM)
+        except PermissionError:
+            self._emit(item_id, "error", _("Süreç durdurulamadı: yönetici olarak çalışıyor. Kendi penceresinden kapatın.",
+                                           "Could not stop the process: it runs as administrator. Close it from its own window."))
+            return
         except (ProcessLookupError, OSError):
             return
         try:

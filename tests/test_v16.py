@@ -142,3 +142,32 @@ class ProtonDBTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class BugfixTests(unittest.TestCase):
+    def test_write_settings_backs_up_broken_file(self):
+        from launcher.core.config import ConfigManager
+        from tests.helpers import item, make_root
+
+        root = make_root([item("a")])
+        cm = ConfigManager(root)
+        cm.settings_path.write_text("{bozuk json", encoding="utf-8")
+        cm.write_settings({"drives": {}})
+        backups = list(cm.config_dir.glob("settings.json.bozuk-*"))
+        self.assertEqual(len(backups), 1)
+        self.assertEqual(backups[0].read_text(encoding="utf-8"), "{bozuk json")
+
+    @unittest.skipUnless(HAS_QT, "PySide6 gerekli")
+    def test_daily_limit_not_double_counted_after_exit(self):
+        from launcher.ui.extras2 import V16Mixin
+
+        class Fake(V16Mixin):
+            pass
+
+        f = Fake()
+        f._run_started = {}
+        f.ctx = mock.Mock()
+        f.ctx.history.daily.return_value = [("2026-12-06", {"x": 600.0})]
+        self.assertEqual(f._used_today("x"), 600.0)  # süreç bitti, başlangıç zamanı silinmiş
+        f._run_started["x"] = time.monotonic() - 60
+        self.assertAlmostEqual(f._used_today("x"), 660.0, delta=2)

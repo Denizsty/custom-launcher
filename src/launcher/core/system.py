@@ -76,7 +76,7 @@ def _detect_linux(taken: set[str]) -> list[DetectedDrive]:
                 label = n.get("label") or ("Windows" if is_win else n.get("name", "disk"))
                 alias = "WIN_C" if is_win and "WIN_C" not in taken else _alias_from(label, "DISK", taken)
                 taken.add(alias)
-                out.append(DetectedDrive(alias, f"Windows (C:)" if is_win else label, mount, fs, n["uuid"],
+                out.append(DetectedDrive(alias, "Windows (C:)" if is_win else label, mount, fs, n["uuid"],
                                          f"/dev/disk/by-uuid/{n['uuid']}", n.get("size") or "", is_win))
             walk(n.get("children") or [])
 

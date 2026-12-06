@@ -17,6 +17,7 @@ from PySide6.QtWidgets import (
     QLabel,
     QFileDialog,
     QLineEdit,
+    QMessageBox,
     QPlainTextEdit,
     QPushButton,
     QVBoxLayout,
@@ -177,7 +178,10 @@ class LogPanel(QWidget):
         lines = [f"{ts} [{self._names.get(item_id, item_id)}] [{stream}] {strip_ansi(text)}"
                  for ts, item_id, stream, text in self._lines
                  if current in (_ALL, item_id) and self._matches((ts, item_id, stream, text))]
-        Path(path).write_text("\n".join(lines) + "\n", encoding="utf-8")
+        try:
+            Path(path).write_text("\n".join(lines) + "\n", encoding="utf-8")
+        except OSError as exc:
+            QMessageBox.warning(self, T.LOG_EXPORT, str(exc))
 
     # ------------------------------------------------------------------ #
     def _write(self, entry: tuple[str, str, str, str], show_source: bool) -> None:

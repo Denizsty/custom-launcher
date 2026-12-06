@@ -21,6 +21,7 @@ import os
 import shutil
 import tempfile
 import threading
+import time
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
@@ -502,6 +503,13 @@ class ConfigManager:
         errs = validate(data, SETTINGS_SCHEMA)
         if errs:
             raise ConfigError(_("Geçersiz ayarlar", "Invalid settings"), "\n".join(f"• {e}" for e in errs), code="invalid")
+        _old, read_err = self._read_json(self.settings_path)
+        if read_err is not None and self.settings_path.exists():
+            # Okunamayan (bozuk) dosya kaybolmasın: elle düzeltilebilsin diye kenara al
+            try:
+                shutil.copy2(self.settings_path, self.settings_path.with_name(f"settings.json.bozuk-{int(time.time())}"))
+            except OSError:
+                pass
         try:
             atomic_write_json(self.settings_path, data)
         except OSError as exc:
