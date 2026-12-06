@@ -28,6 +28,13 @@ jobs:
     name: Windows exe
     runs-on: windows-latest
     needs: test
+    env:
+      # SignPath Foundation (ücretsiz açık kaynak kod imzalama). Gizli anahtar tanımlı değilse
+      # imzalama adımları atlanır ve exe eskisi gibi imzasız yayınlanır. Kurulum: CODE_SIGNING_POLICY.md
+      SIGNPATH_API_TOKEN: ${{ secrets.SIGNPATH_API_TOKEN }}
+      SIGNPATH_ORGANIZATION_ID: ${{ vars.SIGNPATH_ORGANIZATION_ID }}
+      SIGNPATH_PROJECT_SLUG: ${{ vars.SIGNPATH_PROJECT_SLUG || 'custom-launcher' }}
+      SIGNPATH_POLICY_SLUG: ${{ vars.SIGNPATH_POLICY_SLUG || 'release-signing' }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -39,6 +46,37 @@ jobs:
           pip install -r requirements.txt pyinstaller
       - name: Exe oluştur
         run: pyinstaller packaging/custom-launcher.spec --noconfirm --clean
+
+      - name: İmzalama etkin mi?
+        shell: pwsh
+        run: |
+          $on = ($env:SIGNPATH_API_TOKEN -ne "") -and ($env:SIGNPATH_ORGANIZATION_ID -ne "") -and ("${{ github.ref }}".StartsWith("refs/tags/v"))
+          "SIGN=$($on.ToString().ToLower())" >> $env:GITHUB_ENV
+          if ($on) { "İmzalama: AÇIK (SignPath)" } else { "İmzalama: kapalı (SignPath anahtarı yok veya sürüm etiketi değil)" }
+
+      - name: İmzasız exe'yi yükle (imzalama için)
+        if: env.SIGN == 'true'
+        id: unsigned-exe
+        uses: actions/upload-artifact@v4
+        with:
+          name: unsigned-exe
+          path: dist/CustomLauncher.exe
+      - name: Exe'yi imzala (SignPath)
+        if: env.SIGN == 'true'
+        uses: signpath/github-action-submit-signing-request@v2
+        with:
+          api-token: ${{ env.SIGNPATH_API_TOKEN }}
+          organization-id: ${{ env.SIGNPATH_ORGANIZATION_ID }}
+          project-slug: ${{ env.SIGNPATH_PROJECT_SLUG }}
+          signing-policy-slug: ${{ env.SIGNPATH_POLICY_SLUG }}
+          github-artifact-id: ${{ steps.unsigned-exe.outputs.artifact-id }}
+          wait-for-completion: true
+          wait-for-completion-timeout-in-seconds: 3600
+          output-artifact-directory: dist/signed-exe
+      - name: İmzalı exe'yi yerine koy
+        if: env.SIGN == 'true'
+        shell: pwsh
+        run: Copy-Item dist\signed-exe\CustomLauncher.exe dist\CustomLauncher.exe -Force
       - name: Kurulum sihirbazı (Inno Setup)
         shell: pwsh
         run: |
@@ -47,6 +85,36 @@ jobs:
           & "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe" /Qp "/DAppVersion=$ver" packaging\installer.iss
           if ($LASTEXITCODE -ne 0) { throw "ISCC başarısız: $LASTEXITCODE" }
           Get-Item dist\CustomLauncher-Setup.exe | Select-Object Name, Length
+      - name: İmzasız kurulumu yükle (imzalama için)
+        if: env.SIGN == 'true'
+        id: unsigned-setup
+        uses: actions/upload-artifact@v4
+        with:
+          name: unsigned-setup
+          path: dist/CustomLauncher-Setup.exe
+      - name: Kurulumu imzala (SignPath)
+        if: env.SIGN == 'true'
+        uses: signpath/github-action-submit-signing-request@v2
+        with:
+          api-token: ${{ env.SIGNPATH_API_TOKEN }}
+          organization-id: ${{ env.SIGNPATH_ORGANIZATION_ID }}
+          project-slug: ${{ env.SIGNPATH_PROJECT_SLUG }}
+          signing-policy-slug: ${{ env.SIGNPATH_POLICY_SLUG }}
+          github-artifact-id: ${{ steps.unsigned-setup.outputs.artifact-id }}
+          wait-for-completion: true
+          wait-for-completion-timeout-in-seconds: 3600
+          output-artifact-directory: dist/signed-setup
+      - name: İmzalı kurulumu yerine koy ve imzaları doğrula
+        if: env.SIGN == 'true'
+        shell: pwsh
+        run: |
+          Copy-Item dist\signed-setup\CustomLauncher-Setup.exe dist\CustomLauncher-Setup.exe -Force
+          foreach ($f in "dist\CustomLauncher.exe", "dist\CustomLauncher-Setup.exe") {
+            $sig = Get-AuthenticodeSignature $f
+            "$f → $($sig.Status) · $($sig.SignerCertificate.Subject)"
+            if ($sig.Status -ne "Valid") { throw "İmza geçersiz: $f" }
+          }
+
       - name: Duman testi (--where, --check)
         shell: pwsh
         run: |

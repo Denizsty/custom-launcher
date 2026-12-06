@@ -302,6 +302,19 @@ python3 -m unittest discover -s tests -t .
 ```
 Yeni sürüm: `git tag v1.2.1 && git push --tags`. GitHub Actions testleri çalıştırır, Windows'ta `CustomLauncher.exe` üretir ve Releases sayfasına ekler.
 
+## Kod imzalama
+
+Windows sürümleri [SignPath Foundation](https://signpath.org/) aracılığıyla imzalanacak şekilde hazırlandı; ayrıntılar ve gizlilik beyanı: [CODE_SIGNING_POLICY.md](CODE_SIGNING_POLICY.md).
+İmzalama etkinleşene kadar exe imzasızdır ve SmartScreen uyarı verebilir.
+
+Free code signing provided by [SignPath.io](https://about.signpath.io/), certificate by [SignPath Foundation](https://signpath.org/).
+
+**Bakımcı için kurulum:**
+1. [signpath.org/apply.html](https://signpath.org/apply.html) adresinden projeyi başvurun (GitHub ve SignPath'te iki aşamalı doğrulama gerekir).
+2. Onaydan sonra SignPath'te `custom-launcher` projesini ve `release-signing` imzalama politikasını oluşturun; yapılandırma olarak [packaging/signpath-artifact-configuration.xml](packaging/signpath-artifact-configuration.xml) dosyasını yapıştırın; GitHub'ı "trusted build system" olarak bağlayın.
+3. GitHub deposunda **Settings → Secrets and variables → Actions**: `SIGNPATH_API_TOKEN` (secret) ve `SIGNPATH_ORGANIZATION_ID` (variable) ekleyin. Slug'lar farklıysa `SIGNPATH_PROJECT_SLUG` / `SIGNPATH_POLICY_SLUG` değişkenleriyle değiştirin.
+4. Bundan sonraki her `v*` etiketinde exe ve kurulum dosyası imzalanıp doğrulanır; imza isteğini SignPath'te onaylamanız gerekir.
+
 ## Lisans
 
 MIT — bkz. [LICENSE](LICENSE).

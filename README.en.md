@@ -302,6 +302,19 @@ python3 -m unittest discover -s tests -t .
 ```
 New release: `git tag v1.2.1 && git push --tags`. GitHub Actions runs the tests, builds `CustomLauncher.exe` on Windows and attaches it to the Releases page.
 
+## Code signing
+
+Windows releases are set up to be signed through [SignPath Foundation](https://signpath.org/); details and the privacy statement: [CODE_SIGNING_POLICY.md](CODE_SIGNING_POLICY.md).
+Until signing is enabled the exe is unsigned and SmartScreen may warn.
+
+Free code signing provided by [SignPath.io](https://about.signpath.io/), certificate by [SignPath Foundation](https://signpath.org/).
+
+**Maintainer setup:**
+1. Apply at [signpath.org/apply.html](https://signpath.org/apply.html) (MFA required on GitHub and SignPath).
+2. After approval, create the `custom-launcher` project and `release-signing` signing policy in SignPath, paste [packaging/signpath-artifact-configuration.xml](packaging/signpath-artifact-configuration.xml) as its artifact configuration, and connect GitHub as a trusted build system.
+3. In the GitHub repository, **Settings → Secrets and variables → Actions**: add `SIGNPATH_API_TOKEN` (secret) and `SIGNPATH_ORGANIZATION_ID` (variable). Override slugs with `SIGNPATH_PROJECT_SLUG` / `SIGNPATH_POLICY_SLUG` if they differ.
+4. Every following `v*` tag then signs and verifies the exe and the installer; you approve each signing request in SignPath.
+
 ## License
 
 MIT — see [LICENSE](LICENSE).

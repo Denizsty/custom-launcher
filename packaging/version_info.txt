@@ -5,6 +5,8 @@ VSVersionInfo(
     StringFileInfo([StringTable('041F04B0', [
       StringStruct('FileDescription', 'Custom Launcher'),
       StringStruct('ProductName', 'Custom Launcher'),
+      StringStruct('CompanyName', 'Custom Launcher contributors'),
+      StringStruct('LegalCopyright', 'MIT License - github.com/Denizsty/custom-launcher'),
       StringStruct('FileVersion', '1.7.0'),
       StringStruct('ProductVersion', '1.7.0'),
       StringStruct('OriginalFilename', 'CustomLauncher.exe'),
