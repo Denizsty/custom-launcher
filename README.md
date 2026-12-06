@@ -1,6 +1,6 @@
 # Custom Launcher
 
-🇹🇷 Türkçe · 🇬🇧 [English](README.en.md)
+🇹🇷 Türkçe · 🇬🇧 [English](README.en.md) · 🌐 [custom-launcher.vercel.app](https://custom-launcher.vercel.app)
 
 Dual-boot (Linux + Windows) sistemler için karanlık temalı, kart tabanlı uygulama başlatıcı.
 Oyunları, geliştirme ortamlarını, yerel sunucuları, scriptleri ve web araçlarını tek yerden yönetir.

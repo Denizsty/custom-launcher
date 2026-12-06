@@ -12,3 +12,6 @@ config/settings.json
 config/.*.tmp
 data/*
 !data/.gitkeep
+
+# Vercel CLI bağlantı bilgisi
+website/.vercel/
