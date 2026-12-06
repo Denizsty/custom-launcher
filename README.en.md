@@ -304,10 +304,8 @@ New release: `git tag v1.2.1 && git push --tags`. GitHub Actions runs the tests,
 
 ## Code signing
 
-Windows releases are set up to be signed through [SignPath Foundation](https://signpath.org/); details and the privacy statement: [CODE_SIGNING_POLICY.md](CODE_SIGNING_POLICY.md).
+Windows releases are currently **unsigned**. Signing through [SignPath Foundation](https://signpath.org/) is prepared for later; details and the privacy statement: [CODE_SIGNING_POLICY.md](CODE_SIGNING_POLICY.md).
 Until signing is enabled the exe is unsigned and SmartScreen may warn.
-
-Free code signing provided by [SignPath.io](https://about.signpath.io/), certificate by [SignPath Foundation](https://signpath.org/).
 
 **Maintainer setup:**
 1. Apply at [signpath.org/apply.html](https://signpath.org/apply.html) (MFA required on GitHub and SignPath).

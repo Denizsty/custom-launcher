@@ -1,8 +1,8 @@
 # Code signing policy / Kod imzalama politikası
 
-Free code signing provided by [SignPath.io](https://about.signpath.io/), certificate by [SignPath Foundation](https://signpath.org/).
-
-🇹🇷 Windows sürümleri (`CustomLauncher.exe`, `CustomLauncher-Setup.exe`) SignPath.io'nun açık kaynak projelere sunduğu ücretsiz hizmetle, SignPath Foundation sertifikasıyla imzalanır. İmzalı dosyalar Windows SmartScreen'de "tanınmayan uygulama" uyarısı vermez (itibar oluştuktan sonra).
+> **Status: not active yet.** Windows releases are currently unsigned. This policy describes how releases will be signed once the project is approved by SignPath Foundation.
+>
+> 🇹🇷 **Durum: henüz etkin değil.** Windows sürümleri şu an imzasızdır. Bu politika, proje SignPath Foundation tarafından onaylandığında sürümlerin nasıl imzalanacağını anlatır.
 
 ## What is signed / Neler imzalanır
 

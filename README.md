@@ -304,10 +304,8 @@ Yeni sürüm: `git tag v1.2.1 && git push --tags`. GitHub Actions testleri çal�
 
 ## Kod imzalama
 
-Windows sürümleri [SignPath Foundation](https://signpath.org/) aracılığıyla imzalanacak şekilde hazırlandı; ayrıntılar ve gizlilik beyanı: [CODE_SIGNING_POLICY.md](CODE_SIGNING_POLICY.md).
+Windows sürümleri şu an **imzasızdır**. İleride [SignPath Foundation](https://signpath.org/) ile imzalamak için altyapı hazır; ayrıntılar ve gizlilik beyanı: [CODE_SIGNING_POLICY.md](CODE_SIGNING_POLICY.md).
 İmzalama etkinleşene kadar exe imzasızdır ve SmartScreen uyarı verebilir.
-
-Free code signing provided by [SignPath.io](https://about.signpath.io/), certificate by [SignPath Foundation](https://signpath.org/).
 
 **Bakımcı için kurulum:**
 1. [signpath.org/apply.html](https://signpath.org/apply.html) adresinden projeyi başvurun (GitHub ve SignPath'te iki aşamalı doğrulama gerekir).
