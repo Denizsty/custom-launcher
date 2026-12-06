@@ -167,8 +167,9 @@ class SettingsDialog(QDialog):
         self.autostart = check(T.SET_AUTOSTART, autostart_enabled())
         self.detect_external = check(T.SET_DETECT_EXTERNAL, raw.get("detect_external", True))
         self.protondb = check(T.SET_PROTONDB, raw.get("protondb", True))
+        self.gamepad = check(T.SET_GAMEPAD, raw.get("gamepad", True))
         for w in (self.animations, self.tray, self.notifications, self.updates, self.hide_unsupported,
-                  self.autostart, self.detect_external, self.protondb):
+                  self.autostart, self.detect_external, self.protondb, self.gamepad):
             f.addRow("", w)
         tabs.addTab(general, T.ED_TAB_GENERAL)
 
@@ -228,6 +229,14 @@ class SettingsDialog(QDialog):
         f3.addRow(T.SET_RECENT, self.recent)
         f3.addRow(T.SET_LOG_LINES, self.log_lines)
         f3.addRow(T.SET_REFRESH, self.refresh)
+        self.discord = check(T.SET_DISCORD, raw.get("discord_presence", False))
+        self.discord_id = QLineEdit(raw.get("discord_client_id", ""))
+        self.discord_id.setPlaceholderText(T.SET_DISCORD_ID_HINT)
+        self.plugins = check(T.SET_PLUGINS, raw.get("plugins_enabled", False))
+        self.plugins.setToolTip(T.SET_PLUGINS_TIP)
+        f3.addRow("", self.discord)
+        f3.addRow(T.SET_DISCORD_ID, self.discord_id)
+        f3.addRow("", self.plugins)
         tabs.addTab(adv, T.SET_TAB_ADVANCED)
 
         self.error = QLabel()
@@ -256,6 +265,9 @@ class SettingsDialog(QDialog):
             "accent": self.accent.currentData(), "font_scale": float(self.font_scale.currentData()),
             "card_scale": float(self.card_scale.currentData()),
             "detect_external": self.detect_external.isChecked(), "protondb": self.protondb.isChecked(),
+            "gamepad": self.gamepad.isChecked(), "discord_presence": self.discord.isChecked(),
+            "discord_client_id": "".join(c for c in self.discord_id.text() if c.isdigit()),
+            "plugins_enabled": self.plugins.isChecked(),
             "confirm_dangerous": self.confirm.isChecked(), "dry_run": self.dry_run.isChecked(),
             "command_timeout": self.timeout.value(), "stop_grace_seconds": self.grace.value(),
             "shell_linux": self.shell.text().strip() or "/bin/bash", "editor": self.editor.text().strip(),

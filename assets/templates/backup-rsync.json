@@ -1,0 +1,43 @@
+{
+  "name": {
+    "tr": "Yedekleme betiği (rsync)",
+    "en": "Backup script (rsync)"
+  },
+  "description": {
+    "tr": "Bir klasörü başka bir diske eşitler.",
+    "en": "Syncs a folder to another disk."
+  },
+  "params": [
+    {
+      "key": "src",
+      "label": {
+        "tr": "Kaynak",
+        "en": "Source"
+      },
+      "default": "~/Belgeler/"
+    },
+    {
+      "key": "dst",
+      "label": {
+        "tr": "Hedef",
+        "en": "Destination"
+      },
+      "default": "/mnt/yedek/Belgeler/"
+    }
+  ],
+  "item": {
+    "id": "yedek-rsync",
+    "name": "Yedekle",
+    "category": "Script",
+    "icon": "💾",
+    "tags": [
+      "yedek"
+    ],
+    "profiles": {
+      "linux": {
+        "type": "command",
+        "target": "rsync -a --delete --info=progress2 \"{{src}}\" \"{{dst}}\""
+      }
+    }
+  }
+}

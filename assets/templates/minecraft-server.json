@@ -1,0 +1,51 @@
+{
+  "name": {
+    "tr": "Minecraft sunucusu",
+    "en": "Minecraft server"
+  },
+  "description": {
+    "tr": "server.jar'ı çalıştırır; konsoldan komut gönderebilirsiniz.",
+    "en": "Runs server.jar; you can type commands in the console."
+  },
+  "params": [
+    {
+      "key": "folder",
+      "label": {
+        "tr": "Sunucu klasörü",
+        "en": "Server folder"
+      },
+      "default": "~/minecraft-server"
+    },
+    {
+      "key": "ram",
+      "label": {
+        "tr": "Bellek (GB)",
+        "en": "Memory (GB)"
+      },
+      "default": "4"
+    }
+  ],
+  "item": {
+    "id": "minecraft-server",
+    "name": "Minecraft sunucusu",
+    "category": "Oyun",
+    "icon": "⛏",
+    "tags": [
+      "sunucu"
+    ],
+    "profiles": {
+      "linux": {
+        "type": "command",
+        "target": "java -Xmx{{ram}}G -jar server.jar nogui",
+        "working_dir": "{{folder}}",
+        "interactive": true
+      },
+      "windows": {
+        "type": "command",
+        "target": "java -Xmx{{ram}}G -jar server.jar nogui",
+        "working_dir": "{{folder}}",
+        "interactive": true
+      }
+    }
+  }
+}

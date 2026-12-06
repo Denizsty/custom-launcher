@@ -171,3 +171,36 @@ class BugfixTests(unittest.TestCase):
         self.assertEqual(f._used_today("x"), 600.0)  # süreç bitti, başlangıç zamanı silinmiş
         f._run_started["x"] = time.monotonic() - 60
         self.assertAlmostEqual(f._used_today("x"), 660.0, delta=2)
+
+
+@unittest.skipIf(sys.platform.startswith("win"), "Linux süreç testi")
+class ServiceTests(unittest.TestCase):
+    def test_service_plans(self):
+        p = plan_for({"type": "docker", "target": "db"})
+        self.assertEqual(p.main.argv, ["docker", "start", "-a", "db"])
+        self.assertEqual(p.stop_command, "docker stop db")
+        p = plan_for({"type": "systemd", "target": "x.service"})
+        self.assertEqual(p.phase_steps("pre")[0].display, "systemctl --user start x.service")
+        self.assertEqual(p.stop_command, "systemctl --user stop x.service")
+        p = plan_for({"type": "systemd", "target": "x.service", "scope": "system"})
+        self.assertTrue(p.stop_command.startswith("pkexec "))
+        p = plan_for({"type": "compose", "target": "/srv/app/compose.yml"})
+        self.assertEqual(p.cwd, "/srv/app")
+        self.assertIn("down", p.stop_command)
+
+    def test_stop_command_runs_instead_of_kill(self):
+        tmp = Path(tempfile.mkdtemp())
+        flag = tmp / "durduruldu"
+        runner = ProcessRunner(Settings(stop_grace_seconds=1, command_timeout=5), tmp / "logs", History(tmp / "h.json"))
+        # durdurma komutu bir dosya oluşturur ve "sunucuyu" (sleep) kendisi sonlandırır
+        plan = plan_for({"type": "command", "target": f"echo $$ > {tmp}/pid; exec sleep 30",
+                         "stop_command": f"touch {flag}; kill $(cat {tmp}/pid)"})
+        thread = runner.launch(plan)
+        deadline = time.time() + 5
+        while not (tmp / "pid").exists() and time.time() < deadline:
+            time.sleep(0.05)
+        time.sleep(0.2)
+        runner.stop("x")
+        thread.join(8)
+        self.assertTrue(flag.exists())
+        self.assertFalse(runner.is_running("x"))

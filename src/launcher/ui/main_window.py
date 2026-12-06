@@ -55,6 +55,7 @@ from .mw_monitor import MonitorMixin
 from .mw_settings import SettingsMixin
 from .mw_shell import ShellMixin
 from .extras2 import V16Mixin
+from .mw_v18 import V18Mixin
 from ..core import system
 from ..core.monitor import UsageSampler
 from ..core.textutil import fuzzy_score
@@ -83,7 +84,7 @@ def fold(text: str) -> str:
 
 
 class MainWindow(ItemsMixin, SettingsMixin, ShellMixin, MonitorMixin, GroupsMixin,
-                 V16Mixin, ExtrasMixin, QMainWindow):
+                 V18Mixin, V16Mixin, ExtrasMixin, QMainWindow):
     def __init__(self, root: Path, dry_run: bool = False, app_dir: Path | None = None):
         super().__init__()
         self.bridge = RunnerBridge()
@@ -143,6 +144,7 @@ class MainWindow(ItemsMixin, SettingsMixin, ShellMixin, MonitorMixin, GroupsMixi
         self.quick.launch_group.connect(self.launch_group)
         self.tray: QSystemTrayIcon | None = None
         self._setup_tray()
+        self._setup_v18()
 
         self.updates = UpdateController(self, self.update_btn, self.ctx.app_dir, self.ctx.data_dir,
                                         auto_check=self.ctx.settings.check_updates)
@@ -204,12 +206,16 @@ class MainWindow(ItemsMixin, SettingsMixin, ShellMixin, MonitorMixin, GroupsMixi
         self.add_btn.setPopupMode(QToolButton.ToolButtonPopupMode.InstantPopup)
         add_menu = QMenu(self.add_btn)
         add_menu.addAction(T.ADD_NEW, self.new_item)
+        add_menu.addAction(T.TPL_ADD, self.add_from_template)
         add_menu.addAction(T.ADD_SCAN_ALL, lambda: self.scan_items("all"))
         add_menu.addSeparator()
         add_menu.addAction(T.ADD_SCAN_PROGRAMS, lambda: self.scan_items("programs"))
         add_menu.addAction(T.ADD_SCAN_GAMES, lambda: self.scan_items("games"))
         add_menu.addSeparator()
         add_menu.addAction(T.ADD_GROUP, lambda: self.edit_group(None))
+        add_menu.addSeparator()
+        add_menu.addAction(T.BIG_OPEN, lambda: self.open_bigscreen())
+        add_menu.addAction(T.PLUGINS_OPEN, lambda: self.open_plugins_folder())
         self.add_btn.setMenu(add_menu)
         self.fav_btn = QToolButton()
         self.fav_btn.setText(T.FAVORITES_ONLY)

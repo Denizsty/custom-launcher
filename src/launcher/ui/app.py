@@ -31,11 +31,12 @@ def _early_settings(root: Path) -> dict:
         return {}
 
 
-def run_gui(root: Path, app_dir: Path, dry_run: bool = False, quick: bool = False, minimized: bool = False) -> int:
+def run_gui(root: Path, app_dir: Path, dry_run: bool = False, quick: bool = False, minimized: bool = False,
+            bigscreen: bool = False) -> int:
     QApplication.setApplicationName(APP_NAME)
     QApplication.setDesktopFileName("custom-launcher")  # Wayland app-id → .desktop eşleşmesi
     app = QApplication.instance() or QApplication(sys.argv)
-    if send_to_running("quick" if quick else "show"):
+    if send_to_running("quick" if quick else "bigscreen" if bigscreen else "show"):
         return 0  # zaten açık; mevcut pencere öne getirildi
 
     app.setQuitOnLastWindowClosed(False)  # pencere tepsiye küçülünce uygulama kapanmasın
@@ -46,7 +47,7 @@ def run_gui(root: Path, app_dir: Path, dry_run: bool = False, quick: bool = Fals
     early = _early_settings(root)
     theme = early.get("theme", "dark")
     apply_theme(app, app_dir, theme, early.get("accent", "purple"), float(early.get("font_scale", 1.0)))
-    animate = bool(early.get("animations", True)) and not quick and not minimized
+    animate = bool(early.get("animations", True)) and not quick and not minimized and not bigscreen
 
     splash = None
     if animate:
@@ -62,6 +63,8 @@ def run_gui(root: Path, app_dir: Path, dry_run: bool = False, quick: bool = Fals
 
     if quick:
         win.open_quick()
+    elif bigscreen:
+        win.open_bigscreen()
     elif minimized and win.tray is not None:
         pass  # yalnızca tepside çalış; tepsi simgesine tıklayınca pencere açılır
     elif splash is not None:

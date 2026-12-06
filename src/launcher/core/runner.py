@@ -75,6 +75,7 @@ class LaunchPlan:
     priority: str | None = None       # süreç başladıktan sonra uygulanır
     gpu_exe: str | None = None        # Windows: GPU tercihi kaydedilecek exe
     gpu: str | None = None
+    stop_command: str | None = None   # Durdur'da çalıştırılacak kabuk komutu
 
     @property
     def main(self) -> Step | None:
@@ -259,6 +260,55 @@ def _elevate(step: "Step", os_name: str, settings: Settings) -> None:
         step.display = f"[UAC] {_join_cmd([exe, *args], os_name)}"
 
 
+SERVICE_TYPES = ("docker", "compose", "systemd", "ssh")
+
+# Linux terminal öykünücüleri: (komut, komutu çalıştırma bayrağı)
+_TERMINALS = [("x-terminal-emulator", ["-e"]), ("konsole", ["-e"]), ("gnome-terminal", ["--"]),
+              ("kgx", ["--"]), ("kitty", []), ("alacritty", ["-e"]), ("wezterm", ["start", "--"]),
+              ("foot", []), ("xfce4-terminal", ["-x"]), ("tilix", ["-e"]), ("xterm", ["-e"])]
+
+
+def terminal_argv(argv: list[str], os_name: str, warnings: list[str]) -> list[str]:
+    """Komutu yeni bir terminal penceresinde çalıştıran argv."""
+    if os_name == "windows":
+        if shutil.which("wt"):
+            return ["wt", "new-tab", *argv]
+        return ["cmd.exe", "/c", "start", '""', "/wait", *argv]
+    term = os.environ.get("TERMINAL")
+    if term and shutil.which(term):
+        return [term, "-e", *argv]
+    for name, flag in _TERMINALS:
+        if shutil.which(name):
+            return [name, *flag, *argv]
+    warnings.append(_("Terminal öykünücüsü bulunamadı; komut terminalsiz çalışacak.",
+                      "No terminal emulator found; the command will run without one."))
+    return argv
+
+
+def service_commands(kind: str, target: str, scope: str, args: list[str], os_name: str
+                     ) -> tuple[list[str], str | None, str | None, str | None]:
+    """Servis kartları: (ana argv, önce başlatma komutu, durdurma komutu, çalışma dizini).
+
+    docker : 'docker start -a AD' konteynerin çıktısını izler; Durdur → 'docker stop AD'
+    compose: 'docker compose -f DOSYA up'; Durdur → '... down'
+    systemd: servis başlatılır, 'journalctl -f' ile günlüğü izlenir; Durdur → 'systemctl stop'
+    ssh    : terminalde 'ssh SUNUCU'
+    """
+    q = (lambda s: subprocess.list2cmdline([s])) if os_name == "windows" else shlex.quote
+    if kind == "docker":
+        return ["docker", "start", "-a", target, *args], None, f"docker stop {q(target)}", None
+    if kind == "compose":
+        base = ["docker", "compose", "-f", target]
+        return [*base, "up", *args], None, f"docker compose -f {q(target)} down", os.path.dirname(target) or None
+    if kind == "systemd":
+        if scope == "system":
+            return (["journalctl", "-f", "-n", "50", "-u", target], f"pkexec systemctl start {q(target)}",
+                    f"pkexec systemctl stop {q(target)}", None)
+        return (["journalctl", "--user", "-f", "-n", "50", "-u", target], f"systemctl --user start {q(target)}",
+                f"systemctl --user stop {q(target)}", None)
+    return ["ssh", *args, target], None, None, None
+
+
 def build_plan(item: AppItem, resolver: PathResolver, settings: Settings) -> LaunchPlan:
     """Bir öğenin aktif OS'te nasıl çalışacağını hesaplar (hiçbir şey çalıştırmaz)."""
     os_name = resolver.os_name
@@ -305,8 +355,20 @@ def build_plan(item: AppItem, resolver: PathResolver, settings: Settings) -> Lau
     steps = [shell_step("pre", exp(c)) for c in profile.pre_commands]
     url = None
 
+    stop_command = exp(profile.stop_command) if profile.stop_command else None
     if profile.type == "url":
         url = exp(profile.target)
+    elif profile.type in SERVICE_TYPES:
+        main_argv, start_cmd, default_stop, svc_cwd = service_commands(profile.type, exp(profile.target), profile.scope,
+                                                                         args, os_name)
+        if start_cmd:
+            steps.append(shell_step("pre", start_cmd))
+        if svc_cwd and not cwd:
+            cwd = svc_cwd
+        if profile.terminal or profile.type == "ssh":
+            main_argv = terminal_argv(main_argv, os_name, warnings)
+        steps.append(Step("main", _join_cmd(main_argv, os_name), argv=main_argv))
+        stop_command = stop_command or default_stop
     elif profile.type == "command":
         cmd = exp(profile.target)
         if args:
@@ -314,7 +376,12 @@ def build_plan(item: AppItem, resolver: PathResolver, settings: Settings) -> Lau
         wrap = _wrapper_argv(profile, os_name, warnings)
         if wrap:
             cmd = f"{_join_cmd(wrap, os_name)} {cmd}"
-        steps.append(shell_step("main", cmd))
+        if profile.terminal:
+            argv = terminal_argv(([settings.shell_linux, "-c", cmd] if os_name == "linux" else ["cmd.exe", "/k", cmd]),
+                                 os_name, warnings)
+            steps.append(Step("main", _join_cmd(argv, os_name), argv=argv))
+        else:
+            steps.append(shell_step("main", cmd))
     else:
         if profile.type == "script" or _looks_like_path(profile.target):
             target = abs_path(profile.target)
@@ -334,6 +401,8 @@ def build_plan(item: AppItem, resolver: PathResolver, settings: Settings) -> Lau
             warnings.append(_("Windows .exe dosyası Linux'ta doğrudan çalışmaz; editörde Wine/Proton seçin.",
                               "Windows .exe files don't run directly on Linux; pick Wine/Proton in the editor."))
         argv = [*_wrapper_argv(profile, os_name, warnings), *prefix, target, *args]
+        if profile.terminal:
+            argv = terminal_argv(argv, os_name, warnings)
         steps.append(Step("main", _join_cmd(argv, os_name), argv=argv))
 
     steps.extend(shell_step("post", exp(c)) for c in profile.post_commands)
@@ -369,6 +438,7 @@ def build_plan(item: AppItem, resolver: PathResolver, settings: Settings) -> Lau
         priority=profile.priority,
         gpu_exe=gpu_exe,
         gpu=profile.gpu,
+        stop_command=stop_command,
         findings=findings,
         warnings=warnings,
     )
@@ -671,6 +741,21 @@ class ProcessRunner:
         item_id = run.plan.item_id
         windows = run.plan.os_name == "windows"
         self._emit(item_id, "info", _("■ Durduruluyor…", "■ Stopping…"))
+        if run.plan.stop_command:
+            # Servis kartları (docker, systemd…) kendi durdurma komutuyla kapatılır
+            self._emit(item_id, "info", f"▶ {run.plan.stop_command}")
+            try:
+                cp = subprocess.run(run.plan.stop_command, shell=True, capture_output=True,  # noqa: S602
+                                    timeout=self.settings.command_timeout, env=self._env(run.plan))
+                for line in _decode(cp.stdout + cp.stderr).splitlines():
+                    self._emit(item_id, "stdout" if cp.returncode == 0 else "stderr", line)
+            except (OSError, subprocess.SubprocessError) as exc:
+                self._emit(item_id, "error", str(exc))
+            try:
+                proc.wait(self.settings.stop_grace_seconds)
+                return
+            except subprocess.TimeoutExpired:
+                pass  # aşağıdaki normal sonlandırmaya düş
         try:
             if windows:
                 subprocess.run(["taskkill", "/PID", str(proc.pid), "/T"], capture_output=True)

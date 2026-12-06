@@ -48,6 +48,10 @@ _TYPE_LABELS = {
     "command": ("Kabuk komutu", "Shell command"),
     "script": ("Betik dosyası", "Script file"),
     "url": ("Web adresi / URL", "Web address / URL"),
+    "docker": ("Docker konteyneri (hedef: konteyner adı)", "Docker container (target: container name)"),
+    "compose": ("Docker Compose (hedef: compose dosyası)", "Docker Compose (target: compose file)"),
+    "systemd": ("systemd servisi (hedef: birim adı)", "systemd service (target: unit name)"),
+    "ssh": ("SSH bağlantısı (hedef: kullanıcı@sunucu)", "SSH connection (target: user@host)"),
 }
 
 
@@ -177,6 +181,15 @@ class ProfileEditor(QWidget):
         form.addRow(T.ED_PRIORITY, self.priority)
         form.addRow("", self.run_as_admin)
         form.addRow("", self.interactive)
+        self.terminal = QCheckBox(T.ED_TERMINAL)
+        self.stop_command = QLineEdit()
+        self.stop_command.setPlaceholderText("docker stop …")
+        self.scope = QComboBox()
+        self.scope.addItem(T.ED_SCOPE_USER, "user")
+        self.scope.addItem(T.ED_SCOPE_SYSTEM, "system")
+        form.addRow("", self.terminal)
+        form.addRow(T.ED_STOP_COMMAND, self.stop_command)
+        form.addRow(T.ED_SCOPE, self.scope)
         health_title = QLabel(T.ED_HEALTH_TITLE)
         health_title.setObjectName("FormSection")
         form.addRow(health_title)
@@ -239,6 +252,9 @@ class ProfileEditor(QWidget):
         self.priority.setCurrentIndex(max(self.priority.findData(raw.get("priority")), 0))
         self.run_as_admin.setChecked(bool(raw.get("run_as_admin")))
         self.interactive.setChecked(bool(raw.get("interactive")))
+        self.terminal.setChecked(bool(raw.get("terminal")))
+        self.stop_command.setText(raw.get("stop_command") or "")
+        self.scope.setCurrentIndex(max(self.scope.findData(raw.get("scope") or "user"), 0))
         health = raw.get("health") or {}
         self.health_port.setValue(int(health.get("port") or 0))
         self.health_url.setText(health.get("url") or "")
@@ -297,6 +313,9 @@ class ProfileEditor(QWidget):
         put("priority", self.priority.currentData())
         put("run_as_admin", self.run_as_admin.isChecked())
         put("interactive", self.interactive.isChecked())
+        put("terminal", self.terminal.isChecked())
+        put("stop_command", self.stop_command.text().strip())
+        put("scope", self.scope.currentData() if raw.get("type") == "systemd" and self.scope.currentData() != "user" else None)
         health = dict(raw.get("health") or {})
         for key, value in (("port", self.health_port.value() or None), ("url", self.health_url.text().strip() or None),
                            ("restart", self.health_restart.isChecked() or None)):

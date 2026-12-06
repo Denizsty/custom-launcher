@@ -289,6 +289,18 @@ def _check_profile(profile: Profile, resolver: PathResolver) -> CheckResult:
             interp = _split(profile.interpreter, os_name)[0]
             if resolve_executable(interp, os_name) is None:
                 return CheckResult(Status.MISSING, _("Yorumlayıcı bulunamadı: {i}", "Interpreter not found: {i}", i=interp), warnings)
+    elif profile.type in ("docker", "compose", "systemd", "ssh"):
+        need = {"docker": "docker", "compose": "docker", "systemd": "systemctl", "ssh": "ssh"}[profile.type]
+        if profile.type == "systemd" and os_name != "linux":
+            return CheckResult(Status.ERROR, _("systemd yalnızca Linux'ta var.", "systemd is only available on Linux."), warnings)
+        if shutil.which(need) is None:
+            return CheckResult(Status.MISSING, _("'{c}' komutu bulunamadı (kurulu değil).", "'{c}' command not found (not installed).",
+                                                 c=need), warnings)
+        if profile.type == "compose":
+            path = resolver.expand_path(profile.target)
+            if not os.path.isfile(path):
+                return CheckResult(Status.MISSING, _("Compose dosyası bulunamadı:\n{p}", "Compose file not found:\n{p}", p=path),
+                                   warnings)
     elif profile.type == "command":
         try:
             first = _split(resolver.expand_text(profile.target), os_name)[0]

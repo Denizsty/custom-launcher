@@ -22,7 +22,7 @@ def normalize_category(name: str) -> str:
 def category_label(name: str) -> str:
     """Kategorinin aktif dildeki görünen adı."""
     return _(name, CATEGORY_EN.get(name, name))
-PROFILE_TYPES = ("executable", "command", "url", "script")
+PROFILE_TYPES = ("executable", "command", "url", "script", "docker", "compose", "systemd", "ssh")
 OS_NAMES = ("linux", "windows")
 OS_OVERRIDES = ("auto", *OS_NAMES)
 
@@ -92,6 +92,9 @@ class Profile:
     priority: str | None = None            # "low" | "below" | "above" | "high"
     run_as_admin: bool = False             # Linux: pkexec, Windows: UAC
     interactive: bool = False              # stdin açık: log panelinden komut gönderilebilir (sunucu konsolu)
+    stop_command: str | None = None        # Durdur'da süreci öldürmek yerine çalıştırılır (ör. docker stop x)
+    terminal: bool = False                 # komutu bir terminal penceresinde aç
+    scope: str = "user"                    # systemd: user | system
 
     @classmethod
     def from_dict(cls, data: dict[str, Any]) -> "Profile":
@@ -118,6 +121,9 @@ class Profile:
             priority=data.get("priority") or None,
             run_as_admin=bool(data.get("run_as_admin", False)),
             interactive=bool(data.get("interactive", False)),
+            stop_command=data.get("stop_command") or None,
+            terminal=bool(data.get("terminal", False)),
+            scope=data.get("scope") or "user",
         )
 
 
@@ -245,6 +251,10 @@ class Settings:
     saved_filters: list[dict[str, Any]] = field(default_factory=list)
     detect_external: bool = True   # launcher dışında açılmış uygulamaları algıla
     protondb: bool = True          # Linux'ta Steam oyunları için ProtonDB rozeti
+    gamepad: bool = True           # büyük ekran modunda oyun kolu ile gezinme
+    discord_presence: bool = False # Discord'da "Oynuyor" durumu göster
+    discord_client_id: str = ""    # Discord Developer Portal → Applications → Application ID
+    plugins_enabled: bool = False  # <kök>/plugins/*.py eklentilerini yükle (güvendiğiniz kod olmalı)
 
     @classmethod
     def from_dict(cls, data: dict[str, Any]) -> "Settings":
@@ -293,4 +303,8 @@ class Settings:
             saved_filters=list(data.get("saved_filters") or []),
             detect_external=bool(data.get("detect_external", defaults.detect_external)),
             protondb=bool(data.get("protondb", defaults.protondb)),
+            gamepad=bool(data.get("gamepad", defaults.gamepad)),
+            discord_presence=bool(data.get("discord_presence", defaults.discord_presence)),
+            discord_client_id=str(data.get("discord_client_id", "") or ""),
+            plugins_enabled=bool(data.get("plugins_enabled", defaults.plugins_enabled)),
         )

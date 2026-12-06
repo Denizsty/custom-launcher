@@ -59,6 +59,10 @@ DEFAULT_SETTINGS: dict[str, Any] = {
     "accent": "purple",
     "detect_external": True,
     "protondb": True,
+    "gamepad": True,
+    "discord_presence": False,
+    "discord_client_id": "",
+    "plugins_enabled": False,
 }
 
 # json modülünün hata mesajlarının daha anlaşılır karşılıkları: (Türkçe, İngilizce)

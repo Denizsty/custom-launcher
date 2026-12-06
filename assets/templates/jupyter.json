@@ -1,0 +1,46 @@
+{
+  "name": {
+    "tr": "Jupyter Lab",
+    "en": "Jupyter Lab"
+  },
+  "description": {
+    "tr": "Bir klasörde Jupyter Lab başlatır.",
+    "en": "Starts Jupyter Lab in a folder."
+  },
+  "params": [
+    {
+      "key": "folder",
+      "label": {
+        "tr": "Klasör",
+        "en": "Folder"
+      },
+      "default": "~/notebooks"
+    }
+  ],
+  "item": {
+    "id": "jupyter",
+    "name": "Jupyter Lab",
+    "category": "Araç",
+    "icon": "📓",
+    "tags": [
+      "python"
+    ],
+    "profiles": {
+      "linux": {
+        "type": "command",
+        "target": "jupyter lab",
+        "working_dir": "{{folder}}",
+        "health": {
+          "url": "http://127.0.0.1:8888/",
+          "interval": 20,
+          "grace": 8
+        }
+      },
+      "windows": {
+        "type": "command",
+        "target": "jupyter lab",
+        "working_dir": "{{folder}}"
+      }
+    }
+  }
+}

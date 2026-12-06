@@ -62,6 +62,8 @@ def main() -> int:
     parser.add_argument("--minimized", action="store_true",
                         help=_("Pencereyi açmadan sistem tepsisinde başla (otomatik başlatma için)",
                                "Start in the system tray without opening the window (for autostart)"))
+    parser.add_argument("--bigscreen", action="store_true",
+                        help=_("Büyük ekran (TV / oyun kolu) modunda aç", "Open in big screen (TV / gamepad) mode"))
     parser.add_argument("--reboot-other", action="store_true",
                         help=_("Diğer işletim sistemine yeniden başlat", "Reboot into the other operating system"))
     parser.add_argument("--update", action="store_true",
@@ -103,4 +105,5 @@ def main() -> int:
                 "Could not start the GUI: PySide6 not found ({e}).\nInstall: pip install PySide6   (or install.sh / install.ps1)",
                 e=exc), file=sys.stderr)
         return 1
-    return run_gui(root, APP_DIR, dry_run=args.dry_run, quick=args.quick, minimized=args.minimized)
+    return run_gui(root, APP_DIR, dry_run=args.dry_run, quick=args.quick, minimized=args.minimized,
+                   bigscreen=args.bigscreen)

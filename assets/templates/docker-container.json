@@ -1,0 +1,38 @@
+{
+  "name": {
+    "tr": "Docker kapsayıcısı",
+    "en": "Docker container"
+  },
+  "description": {
+    "tr": "Var olan bir kapsayıcıyı başlatır; durdurunca `docker stop` çalışır.",
+    "en": "Starts an existing container; stopping runs `docker stop`."
+  },
+  "params": [
+    {
+      "key": "container",
+      "label": {
+        "tr": "Kapsayıcı adı",
+        "en": "Container name"
+      },
+      "default": "postgres"
+    }
+  ],
+  "item": {
+    "id": "docker-{{container}}",
+    "name": "🐳 {{container}}",
+    "category": "Sunucu",
+    "tags": [
+      "docker"
+    ],
+    "profiles": {
+      "linux": {
+        "type": "docker",
+        "target": "{{container}}"
+      },
+      "windows": {
+        "type": "docker",
+        "target": "{{container}}"
+      }
+    }
+  }
+}

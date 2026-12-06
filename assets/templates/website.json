@@ -1,0 +1,46 @@
+{
+  "name": {
+    "tr": "Web sitesi kısayolu",
+    "en": "Website shortcut"
+  },
+  "description": {
+    "tr": "Bir adresi varsayılan tarayıcıda açar.",
+    "en": "Opens an address in the default browser."
+  },
+  "params": [
+    {
+      "key": "name",
+      "label": {
+        "tr": "Ad",
+        "en": "Name"
+      },
+      "default": "GitHub"
+    },
+    {
+      "key": "url",
+      "label": {
+        "tr": "Adres",
+        "en": "URL"
+      },
+      "default": "https://github.com"
+    }
+  ],
+  "item": {
+    "id": "web",
+    "name": "{{name}}",
+    "category": "Web",
+    "tags": [
+      "web"
+    ],
+    "profiles": {
+      "linux": {
+        "type": "url",
+        "target": "{{url}}"
+      },
+      "windows": {
+        "type": "url",
+        "target": "{{url}}"
+      }
+    }
+  }
+}

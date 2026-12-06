@@ -158,6 +158,7 @@ class SettingsMixin:
         self.reload_config()
         apply_theme(QApplication.instance(), self.ctx.app_dir, self.ctx.settings.theme, self.ctx.settings.accent, self.ctx.settings.font_scale)
         self.log_panel._rerender()
+        self._apply_v18_settings()
         self.statusBar().showMessage(T.SET_SAVED, 4000)
 
     def open_setup_wizard(self) -> None:

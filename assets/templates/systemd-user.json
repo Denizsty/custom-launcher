@@ -1,0 +1,34 @@
+{
+  "name": {
+    "tr": "systemd kullanıcı servisi",
+    "en": "systemd user service"
+  },
+  "description": {
+    "tr": "Servisi başlatır ve günlüğünü canlı gösterir.",
+    "en": "Starts the service and follows its journal."
+  },
+  "params": [
+    {
+      "key": "unit",
+      "label": {
+        "tr": "Servis (unit)",
+        "en": "Unit"
+      },
+      "default": "syncthing.service"
+    }
+  ],
+  "item": {
+    "id": "svc-{{unit}}",
+    "name": "⚙ {{unit}}",
+    "category": "Sunucu",
+    "tags": [
+      "systemd"
+    ],
+    "profiles": {
+      "linux": {
+        "type": "systemd",
+        "target": "{{unit}}"
+      }
+    }
+  }
+}

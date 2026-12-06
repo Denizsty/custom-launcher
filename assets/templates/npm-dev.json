@@ -1,0 +1,57 @@
+{
+  "name": {
+    "tr": "npm geliştirme sunucusu",
+    "en": "npm dev server"
+  },
+  "description": {
+    "tr": "Bir projede `npm run dev` çalıştırır.",
+    "en": "Runs `npm run dev` in a project."
+  },
+  "params": [
+    {
+      "key": "name",
+      "label": {
+        "tr": "Proje adı",
+        "en": "Project name"
+      },
+      "default": "Web projesi"
+    },
+    {
+      "key": "folder",
+      "label": {
+        "tr": "Proje klasörü",
+        "en": "Project folder"
+      },
+      "default": "~/Projeler/site"
+    },
+    {
+      "key": "script",
+      "label": {
+        "tr": "npm script",
+        "en": "npm script"
+      },
+      "default": "dev"
+    }
+  ],
+  "item": {
+    "id": "npm-{{script}}",
+    "name": "{{name}}",
+    "category": "Proje",
+    "icon": "📦",
+    "tags": [
+      "npm"
+    ],
+    "profiles": {
+      "linux": {
+        "type": "command",
+        "target": "npm run {{script}}",
+        "working_dir": "{{folder}}"
+      },
+      "windows": {
+        "type": "command",
+        "target": "npm run {{script}}",
+        "working_dir": "{{folder}}"
+      }
+    }
+  }
+}

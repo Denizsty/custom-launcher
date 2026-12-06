@@ -1,0 +1,46 @@
+{
+  "name": {
+    "tr": "Docker Compose projesi",
+    "en": "Docker Compose project"
+  },
+  "description": {
+    "tr": "`docker compose up`; durdurunca `down`.",
+    "en": "`docker compose up`; stopping runs `down`."
+  },
+  "params": [
+    {
+      "key": "name",
+      "label": {
+        "tr": "Ad",
+        "en": "Name"
+      },
+      "default": "Yığın"
+    },
+    {
+      "key": "file",
+      "label": {
+        "tr": "compose dosyası",
+        "en": "Compose file"
+      },
+      "default": "~/Projeler/app/compose.yaml"
+    }
+  ],
+  "item": {
+    "id": "compose",
+    "name": "🐳 {{name}}",
+    "category": "Sunucu",
+    "tags": [
+      "docker"
+    ],
+    "profiles": {
+      "linux": {
+        "type": "compose",
+        "target": "{{file}}"
+      },
+      "windows": {
+        "type": "compose",
+        "target": "{{file}}"
+      }
+    }
+  }
+}

@@ -523,6 +523,54 @@ def scan_registry() -> list[Candidate]:
 
 
 # --------------------------------------------------------------------------- #
+# Servisler: Docker, systemd (kullanıcı), SSH sunucuları
+# --------------------------------------------------------------------------- #
+def scan_services(home: Path, os_name: str) -> list[Candidate]:
+    out: list[Candidate] = []
+
+    def add(name: str, profile: dict, source: str, desc: str = "", hidden: bool = False) -> None:
+        c = Candidate(name=name, category="Sunucu", source=source, os_name=os_name, profile=profile,
+                      description=desc, tags=[source], hidden=hidden)
+        c.key = f"{source}|{profile['target'].lower()}"
+        out.append(c)
+
+    if shutil.which("docker"):
+        try:
+            cp = subprocess.run(["docker", "ps", "-a", "--format", "{{.Names}}\t{{.Image}}"],
+                                capture_output=True, text=True, timeout=15)
+            for line in cp.stdout.splitlines():
+                name, _sep, image = line.partition("\t")
+                if name:
+                    add(name, {"type": "docker", "target": name}, "docker", f"Docker · {image}")
+        except (OSError, subprocess.SubprocessError):
+            pass
+    if os_name == "linux" and shutil.which("systemctl"):
+        try:
+            cp = subprocess.run(["systemctl", "--user", "list-unit-files", "--type=service", "--no-legend", "--plain"],
+                                capture_output=True, text=True, timeout=15)
+            for line in cp.stdout.splitlines():
+                parts = line.split()
+                if len(parts) >= 2 and parts[1] in ("enabled", "disabled") and "@" not in parts[0]:
+                    # Kullanıcı servislerinin çoğu masaüstü bileşenidir (pipewire, tracker…) → gizli
+                    add(parts[0].removesuffix(".service"), {"type": "systemd", "target": parts[0], "scope": "user"},
+                        "systemd", f"systemd --user · {parts[1]}", hidden=True)
+        except (OSError, subprocess.SubprocessError):
+            pass
+    ssh_config = home / ".ssh" / "config"
+    if shutil.which("ssh") and ssh_config.is_file():
+        try:
+            for line in ssh_config.read_text(encoding="utf-8", errors="replace").splitlines():
+                parts = line.strip().split()
+                if len(parts) >= 2 and parts[0].lower() == "host":
+                    for host in parts[1:]:
+                        if not any(ch in host for ch in "*?!"):
+                            add(f"SSH: {host}", {"type": "ssh", "target": host}, "ssh", "~/.ssh/config")
+        except OSError:
+            pass
+    return out
+
+
+# --------------------------------------------------------------------------- #
 # Tam tarama
 # --------------------------------------------------------------------------- #
 def full_scan(os_name: str, drives: dict[str, DriveSpec], progress: Progress | None = None) -> list[Candidate]:
@@ -554,6 +602,8 @@ def full_scan(os_name: str, drives: dict[str, DriveSpec], progress: Progress | N
         root = Path(os.environ.get("SystemDrive", "C:") + "\\")
         results += step("Program Files taranıyor…", "Scanning Program Files…",
                         lambda: _folder_candidates(root, lambda exe: str(exe).replace("\\", "/"), "windows", "folder"))
+    results += step("Docker, systemd ve SSH taranıyor…", "Scanning Docker, systemd and SSH…",
+                    lambda: scan_services(home, os_name))
     unique = _dedupe(results)
     return sorted(unique, key=lambda c: (c.hidden, c.name.casefold()))
 

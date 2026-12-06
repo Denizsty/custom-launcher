@@ -43,6 +43,7 @@ class ShellMixin:
         m.clear()
         m.addAction(T.TRAY_SHOW, self.show_from_tray)
         m.addAction(T.TRAY_QUICK, self.open_quick)
+        m.addAction(T.BIG_OPEN, self.open_bigscreen)
         favs = [i for i in self.ctx.items if i.favorite and i.profile_for(self.ctx.os_name)]
         if favs:
             sub = m.addMenu(T.FAVORITES_ONLY)
@@ -58,6 +59,9 @@ class ShellMixin:
             for rid in running:
                 name = self.ctx.items_by_id[rid].name if rid in self.ctx.items_by_id else rid
                 sub.addAction(f"■ {name}", lambda _=False, i=rid: self.request_stop(i))
+        plugins = self.plugin_menu(m)
+        if plugins is not None:
+            m.addMenu(plugins)
         m.addSeparator()
         m.addAction(T.TRAY_QUIT, self.quit_app)
 
@@ -120,12 +124,15 @@ class ShellMixin:
         """İkinci kez çalıştırılan launcher'dan gelen istek (show / quick)."""
         if message == "quick":
             self.open_quick()
+        elif message == "bigscreen":
+            self.open_bigscreen()
         else:
             self.show_from_tray()
 
     def quit_app(self) -> None:
         self._quitting = True
         if self.close():
+            self._shutdown_v18()
             QApplication.quit()
         else:
             self._quitting = False

@@ -1,0 +1,59 @@
+{
+  "name": {
+    "tr": "Python HTTP sunucusu",
+    "en": "Python HTTP server"
+  },
+  "description": {
+    "tr": "Bir klasörü yerel ağda yayınlar.",
+    "en": "Serves a folder on your network."
+  },
+  "params": [
+    {
+      "key": "folder",
+      "label": {
+        "tr": "Klasör",
+        "en": "Folder"
+      },
+      "default": "~/Public"
+    },
+    {
+      "key": "port",
+      "label": {
+        "tr": "Port",
+        "en": "Port"
+      },
+      "default": "8000"
+    }
+  ],
+  "item": {
+    "id": "http-{{port}}",
+    "name": "HTTP :{{port}}",
+    "category": "Sunucu",
+    "icon": "🌐",
+    "tags": [
+      "sunucu"
+    ],
+    "profiles": {
+      "linux": {
+        "type": "command",
+        "target": "python3 -m http.server {{port}}",
+        "working_dir": "{{folder}}",
+        "health": {
+          "url": "http://127.0.0.1:{{port}}/",
+          "interval": 15,
+          "grace": 3
+        }
+      },
+      "windows": {
+        "type": "command",
+        "target": "py -m http.server {{port}}",
+        "working_dir": "{{folder}}",
+        "health": {
+          "url": "http://127.0.0.1:{{port}}/",
+          "interval": 15,
+          "grace": 3
+        }
+      }
+    }
+  }
+}

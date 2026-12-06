@@ -1,0 +1,39 @@
+{
+  "name": {
+    "tr": "SSH bağlantısı",
+    "en": "SSH connection"
+  },
+  "description": {
+    "tr": "Terminalde bir SSH oturumu açar.",
+    "en": "Opens an SSH session in a terminal."
+  },
+  "params": [
+    {
+      "key": "host",
+      "label": {
+        "tr": "Sunucu (kullanıcı@adres)",
+        "en": "Host (user@address)"
+      },
+      "default": "kullanici@sunucu"
+    }
+  ],
+  "item": {
+    "id": "ssh",
+    "name": "SSH: {{host}}",
+    "category": "Sunucu",
+    "icon": "🔐",
+    "tags": [
+      "ssh"
+    ],
+    "profiles": {
+      "linux": {
+        "type": "ssh",
+        "target": "{{host}}"
+      },
+      "windows": {
+        "type": "ssh",
+        "target": "{{host}}"
+      }
+    }
+  }
+}
