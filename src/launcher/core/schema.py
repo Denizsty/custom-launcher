@@ -111,6 +111,7 @@ SETTINGS_SCHEMA: dict[str, Any] = {
         "shell_linux": {"type": "string", "minLength": 1},
         "hide_unsupported": {"type": "boolean"},
         "language": {"enum": ["auto", "tr", "en"]},
+        "check_updates": {"type": "boolean"},
     },
 }
 

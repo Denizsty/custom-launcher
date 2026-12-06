@@ -111,6 +111,40 @@ def cmd_run(root: Path, app_dir: Path, item_id: str, dry_run: bool, assume_yes: 
     return 1 if rc is None else (0 if rc == 0 else 1)
 
 
+def cmd_update(app_dir: Path) -> int:
+    """Terminalden güncelleme: son sürümü denetler, mümkünse kurar."""
+    from . import __version__
+    from .core import updater
+
+    print(_("Mevcut sürüm: v{v}", "Current version: v{v}", v=__version__))
+    try:
+        info = updater.fetch_latest()
+    except LauncherError as err:
+        print(err.full_text(), file=sys.stderr)
+        return 1
+    if not updater.is_newer(info.version):
+        print(_("Güncel: en son sürüm v{v}.", "Up to date: latest version is v{v}.", v=info.version))
+        return 0
+    print(_("Yeni sürüm: v{v}  →  {u}", "New version: v{v}  →  {u}", v=info.version, u=info.url))
+    mode = updater.install_mode(app_dir)
+    try:
+        if mode == "git":
+            print(_("git ile güncelleniyor…", "Updating with git…"))
+            print(updater.update_git(app_dir, info.tag))
+        elif mode == "exe":
+            updater.update_exe(info, lambda d, t: print(f"\r{d * 100 // max(t, 1)}%", end="", flush=True))
+            print()
+        else:
+            print(_("Bu kurulum kendini güncelleyemiyor. İndirin: {u}", "This installation can't update itself. Download: {u}",
+                    u=updater.RELEASES_URL))
+            return 1
+    except LauncherError as err:
+        print(err.full_text(), file=sys.stderr)
+        return 1
+    print(_("✔ v{v} kuruldu. Launcher'ı yeniden açın.", "✔ v{v} installed. Restart the launcher.", v=info.version))
+    return 0
+
+
 def cmd_list(root: Path, app_dir: Path) -> int:
     ctx = AppContext(root, app_dir=app_dir)
     for item in ctx.items:

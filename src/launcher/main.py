@@ -57,6 +57,8 @@ def main() -> int:
     parser.add_argument("--root", type=Path, default=None,
                         help=_("Yapılandırma kök dizini (config/ ve data/ burada). Varsayılan: kullanıcı dizini",
                                "Configuration root (holds config/ and data/). Default: user directory"))
+    parser.add_argument("--update", action="store_true",
+                        help=_("Yeni sürümü denetle ve kur", "Check for and install a new version"))
     parser.add_argument("--lang", choices=LANGUAGES, help=_("Arayüz dili (tr/en)", "Interface language (tr/en)"))
     parser.add_argument("-v", "--verbose", action="store_true", help=_("Ayrıntılı konsol logu", "Verbose console logging"))
     parser.add_argument("--version", action="version", version=f"Custom Launcher {__version__}")
@@ -70,6 +72,10 @@ def main() -> int:
     if args.where:
         print(root)
         return 0
+    if args.update:
+        from launcher import cli
+
+        return cli.cmd_update(APP_DIR)
     if args.check or args.list or args.run:
         from launcher import cli
 

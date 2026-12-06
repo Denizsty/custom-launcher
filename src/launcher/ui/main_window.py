@@ -3,13 +3,12 @@
 from __future__ import annotations
 
 import hashlib
-import sys
 import logging
 import os
 import unicodedata
 from pathlib import Path
 
-from PySide6.QtCore import QFileSystemWatcher, QProcess, Qt, QTimer
+from PySide6.QtCore import QFileSystemWatcher, Qt, QTimer
 from PySide6.QtGui import QCloseEvent, QIcon, QKeySequence, QShortcut
 from PySide6.QtWidgets import (
     QCheckBox,
@@ -20,7 +19,6 @@ from PySide6.QtWidgets import (
     QLineEdit,
     QListWidget,
     QListWidgetItem,
-    QApplication,
     QMainWindow,
     QMenu,
     QMessageBox,
@@ -44,6 +42,7 @@ from .card import AppCard
 from .dialogs import PlanDialog, confirm_dangerous, show_error, show_messages
 from .flow_layout import FlowLayout
 from .log_panel import LogPanel
+from .update import UpdateController, restart_app
 
 log = logging.getLogger("launcher.ui")
 
@@ -85,6 +84,9 @@ class MainWindow(QMainWindow):
         self.refresh_timer.timeout.connect(self._refresh_statuses)
         self.refresh_timer.start(int(self.ctx.settings.status_refresh_seconds * 1000))
 
+        self.updates = UpdateController(self, self.update_btn, self.ctx.app_dir, self.ctx.data_dir,
+                                        auto_check=self.ctx.settings.check_updates)
+
         self.watcher = QFileSystemWatcher(self)
         self._watch_config()
         self.reload_debounce = QTimer(self)
@@ -123,14 +125,14 @@ class MainWindow(QMainWindow):
         self.subtitle.setObjectName("AppSubtitle")
         title_box.addWidget(title)
         title_box.addWidget(self.subtitle)
-        self.os_badge = QLabel(f"{'🐧' if self.ctx.os_name == 'linux' else '🪟'} "
-                               + T.OS_PROFILE.format(o=OS_LABELS[self.ctx.os_name]))
+        self.os_badge = QLabel(f"{'🐧' if self.ctx.os_name == 'linux' else '🪟'} {OS_LABELS[self.ctx.os_name]}")
         self.os_badge.setObjectName("OsBadge")
         self.os_badge.setToolTip(T.OS_PROFILE_TIP)
         self.search = QLineEdit()
         self.search.setPlaceholderText(T.SEARCH_PLACEHOLDER)
         self.search.setClearButtonEnabled(True)
-        self.search.setMinimumWidth(340)
+        self.search.setMinimumWidth(180)
+        self.search.setMaximumWidth(420)
         search_icon = self.ctx.app_dir / "assets" / "icons" / "search.svg"
         if search_icon.exists():
             self.search.addAction(QIcon(str(search_icon)), QLineEdit.ActionPosition.LeadingPosition)
@@ -146,10 +148,17 @@ class MainWindow(QMainWindow):
         self.dry_cb.setChecked(self.dry_run)
         self.reload_btn = QPushButton(T.RELOAD)
         self.reload_btn.setToolTip(T.RELOAD_TIP)
-        self.cfg_btn = QPushButton(T.OPEN_CONFIG)
-        self.cfg_btn.setToolTip(T.OPEN_CONFIG_TIP)
-        self.settings_btn = QPushButton(T.OPEN_SETTINGS)
-        self.settings_btn.setToolTip(T.OPEN_SETTINGS_TIP)
+        # Yapılandırma menüsü: apps.json / settings.json / yapılandırma klasörü
+        self.cfg_btn = QToolButton()
+        self.cfg_btn.setText("⚙")
+        self.cfg_btn.setToolTip(T.CONFIG_MENU_TIP)
+        self.cfg_btn.setPopupMode(QToolButton.ToolButtonPopupMode.InstantPopup)
+        cfg_menu = QMenu(self.cfg_btn)
+        cfg_menu.addAction(T.OPEN_CONFIG_ACTION, lambda: self._open_config(None))
+        cfg_menu.addAction(T.OPEN_SETTINGS_ACTION, self._open_settings)
+        cfg_menu.addSeparator()
+        cfg_menu.addAction(T.OPEN_CONFIG_DIR, lambda: self._safe_open(str(self.ctx.config.config_dir)))
+        self.cfg_btn.setMenu(cfg_menu)
         self.log_toggle = QToolButton()
         self.log_toggle.setText(T.LOG_TOGGLE)
         self.log_toggle.setCheckable(True)
@@ -166,6 +175,7 @@ class MainWindow(QMainWindow):
             act.setChecked(code == get_language())
             act.triggered.connect(lambda _c=False, c=code: self._change_language(c))
         self.lang_btn.setMenu(lang_menu)
+        self.update_btn = QToolButton()
         h.addWidget(logo)
         h.addLayout(title_box)
         h.addSpacing(10)
@@ -178,9 +188,9 @@ class MainWindow(QMainWindow):
         h.addWidget(self.dry_cb)
         h.addWidget(self.reload_btn)
         h.addWidget(self.cfg_btn)
-        h.addWidget(self.settings_btn)
         h.addWidget(self.log_toggle)
         h.addWidget(self.lang_btn)
+        h.addWidget(self.update_btn)
         outer.addWidget(header)
 
         # --- Dry-run ve hata şeritleri ---
@@ -291,8 +301,6 @@ class MainWindow(QMainWindow):
         self.hidden_btn.toggled.connect(lambda _: (self._rebuild_sidebar(), self._apply_filters()))
         self.dry_cb.toggled.connect(self._set_dry_run)
         self.reload_btn.clicked.connect(self.reload_config)
-        self.cfg_btn.clicked.connect(lambda: self._open_config(None))
-        self.settings_btn.clicked.connect(self._open_settings)
         self.log_toggle.toggled.connect(self.log_panel.setVisible)
         self.alert_btn.clicked.connect(self._show_report_details)
         self.cat_list.currentItemChanged.connect(self._on_category)
@@ -675,14 +683,7 @@ class MainWindow(QMainWindow):
         self._config_hash = self._hash_config()
         set_language(code)  # yeniden başlatma onayı penceresi de yeni dilde çıksın
         self.statusBar().showMessage(T.LANG_RESTART, 3000)
-        if not self.close():  # çalışan uygulama varsa kullanıcı iptal edebilir
-            return
-        args = [a for a in sys.argv[1:] if not a.startswith("--lang")]
-        if getattr(sys, "frozen", False):
-            QProcess.startDetached(sys.executable, args)
-        else:
-            QProcess.startDetached(sys.executable, [sys.argv[0], *args])
-        QApplication.quit()
+        restart_app(self)  # çalışan uygulama varsa kullanıcı iptal edebilir
 
     def _set_dry_run(self, on: bool) -> None:
         self.dry_run = on

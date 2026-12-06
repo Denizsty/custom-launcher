@@ -38,6 +38,15 @@ python3 -m pip install -r requirements.txt
 python3 launcher.py
 ```
 
+### Güncelleme
+Yeni sürüm çıktığında üst çubuktaki sürüm butonu yeşil **⬆ Güncelle** butonuna dönüşür; tıklayıp **Şimdi Güncelle** demeniz yeterli.
+- **Linux (kurulum betiği / git):** Program `git` ile yeni sürüm etiketine ilerletilir. İzlenen dosyalarda yerel değişiklik varsa güncelleme yapılmaz, kodunuz silinmez.
+- **Windows (exe):** Yeni `CustomLauncher.exe` indirilir, boyutu ve SHA-256 özeti doğrulanır, eski exe'nin yerine konur. Exe'yi yazma izniniz olan bir klasörde (ör. Belgeler) tutun.
+- `apps.json`, `settings.json` ve kullanım geçmişiniz güncellemeden etkilenmez.
+- Terminalden: `custom-launcher --update`. Otomatik denetimi kapatmak için `settings.json` → `"check_updates": false`.
+
+Launcher en fazla 6 saatte bir yalnızca GitHub API'sine (`api.github.com`) son sürümü sorar; hiçbir kişisel veri gönderilmez.
+
 ### Yapılandırma nerede?
 | Sistem | Konum |
 |---|---|
@@ -59,6 +68,7 @@ python3 launcher.py
 | `custom-launcher --run steam` | Tek öğeyi terminalden çalıştırır (`--dry-run`, `--yes` ile birlikte kullanılabilir) |
 | `custom-launcher --where` | Yapılandırma dizinini yazdırır |
 | `custom-launcher --lang en` | Arayüz dilini zorlar (`tr` / `en`) |
+| `custom-launcher --update` | Yeni sürümü denetler ve kurar |
 
 **Kısayollar:** `Ctrl+F` arama · `Esc` aramayı temizle · `F5` yeniden yükle · `Ctrl+L` log paneli.
 Kartlara sağ tıklayınca şu seçenekler çıkar: Önizle (dry-run), hedef klasörünü aç, favori, log.
@@ -75,7 +85,7 @@ Kartlara sağ tıklayınca şu seçenekler çıkar: Önizle (dry-run), hedef kla
 
 ## 3. Yeni uygulama ekleme
 
-Üst çubuktaki **apps.json** butonu dosyayı düzenleyicide açar. Kartlardaki ⚙ butonu doğrudan o öğenin satırına gider.
+Üst çubuktaki **⚙** menüsü `apps.json`'u düzenleyicide açar. Kartlardaki ⚙ butonu doğrudan o öğenin satırına gider.
 Dosyayı kaydettiğiniz anda launcher yeniden yükler ve doğrular.
 
 ```jsonc
@@ -191,6 +201,7 @@ Steam ile başlatılan oyunlarda takip edilen süreç `steam` komutudur, oyunun 
 | `shell_linux` | `/bin/bash` | `command` türü ve pre/post komutları için kabuk |
 | `hide_unsupported` | `true` | Aktif OS için profili olmayan kartları gizle. Üst çubuktaki "N gizli" butonu geçici olarak gösterir. |
 | `language` | `"auto"` | `auto` (sistem dili), `tr` veya `en` |
+| `check_updates` | `true` | Açılışta yeni sürümü denetle (en fazla 6 saatte bir) |
 
 ## 8. Klasör yapısı
 
@@ -220,7 +231,7 @@ custom-launcher/
 ```bash
 python3 -m unittest discover -s tests -t .
 ```
-Yeni sürüm: `git tag v1.1.1 && git push --tags`. GitHub Actions testleri çalıştırır, Windows'ta `CustomLauncher.exe` üretir ve Releases sayfasına ekler.
+Yeni sürüm: `git tag v1.2.1 && git push --tags`. GitHub Actions testleri çalıştırır, Windows'ta `CustomLauncher.exe` üretir ve Releases sayfasına ekler.
 
 ## Lisans
 

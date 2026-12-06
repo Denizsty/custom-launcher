@@ -173,6 +173,7 @@ class Settings:
     shell_linux: str = "/bin/bash"
     hide_unsupported: bool = True  # aktif OS için profili olmayan kartları gizle
     language: str = "auto"         # auto | tr | en
+    check_updates: bool = True     # açılışta GitHub'da yeni sürüm denetle
 
     @classmethod
     def from_dict(cls, data: dict[str, Any]) -> "Settings":
@@ -203,4 +204,5 @@ class Settings:
             shell_linux=data.get("shell_linux", defaults.shell_linux) or "/bin/bash",
             hide_unsupported=bool(data.get("hide_unsupported", defaults.hide_unsupported)),
             language=data.get("language", defaults.language) or "auto",
+            check_updates=bool(data.get("check_updates", defaults.check_updates)),
         )

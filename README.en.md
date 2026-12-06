@@ -38,6 +38,15 @@ python3 -m pip install -r requirements.txt
 python3 launcher.py
 ```
 
+### Updating
+When a new version is out, the version button in the top bar turns into a green **⬆ Update** button; click it and choose **Update Now**.
+- **Linux (install script / git):** The program is fast-forwarded to the new release tag with `git`. If tracked files have local changes, the update is skipped so your code is never lost.
+- **Windows (exe):** The new `CustomLauncher.exe` is downloaded, its size and SHA-256 digest are verified, and it replaces the old exe. Keep the exe in a folder you can write to (e.g. Documents).
+- Your `apps.json`, `settings.json` and usage history are not touched by updates.
+- From a terminal: `custom-launcher --update`. To turn off automatic checks, set `"check_updates": false` in `settings.json`.
+
+At most every 6 hours the launcher asks only the GitHub API (`api.github.com`) for the latest release; no personal data is sent.
+
 ### Where is the configuration?
 | System | Location |
 |---|---|
@@ -59,6 +68,7 @@ To share one list between both operating systems, put the configuration on a sha
 | `custom-launcher --run steam` | Runs one item from the terminal (works with `--dry-run` and `--yes`) |
 | `custom-launcher --where` | Prints the configuration directory |
 | `custom-launcher --lang en` | Forces the interface language (`tr` / `en`) |
+| `custom-launcher --update` | Checks for and installs a new version |
 
 **Shortcuts:** `Ctrl+F` search · `Esc` clear search · `F5` reload · `Ctrl+L` log panel.
 Right-click a card for: Preview (dry-run), open target folder, favorite, log.
@@ -75,7 +85,7 @@ Right-click a card for: Preview (dry-run), open target folder, favorite, log.
 
 ## 3. Adding a new app
 
-The **apps.json** button in the top bar opens the file in your editor; a card's ⚙ button jumps straight to that item's line.
+The **⚙** menu in the top bar opens `apps.json` in your editor; a card's ⚙ button jumps straight to that item's line.
 The launcher reloads and validates the file as soon as you save it.
 
 ```jsonc
@@ -191,6 +201,7 @@ For Steam games, the tracked process is the `steam` command, not the game itself
 | `shell_linux` | `/bin/bash` | Shell for the `command` type and pre/post commands |
 | `hide_unsupported` | `true` | Hide cards with no profile for the active OS. The "N hidden" button shows them temporarily. |
 | `language` | `"auto"` | `auto` (system language), `tr` or `en` |
+| `check_updates` | `true` | Check for a new version at startup (at most every 6 hours) |
 
 ## 8. Project layout
 
@@ -220,7 +231,7 @@ custom-launcher/
 ```bash
 python3 -m unittest discover -s tests -t .
 ```
-New release: `git tag v1.1.1 && git push --tags`. GitHub Actions runs the tests, builds `CustomLauncher.exe` on Windows and attaches it to the Releases page.
+New release: `git tag v1.2.1 && git push --tags`. GitHub Actions runs the tests, builds `CustomLauncher.exe` on Windows and attaches it to the Releases page.
 
 ## License
 

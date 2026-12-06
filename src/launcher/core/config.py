@@ -40,6 +40,7 @@ DEFAULT_SETTINGS: dict[str, Any] = {
     "shell_linux": "/bin/bash",
     "hide_unsupported": True,
     "language": "auto",
+    "check_updates": True,
 }
 
 # json modülünün hata mesajlarının daha anlaşılır karşılıkları: (Türkçe, İngilizce)
