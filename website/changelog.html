@@ -1,0 +1,159 @@
+<!doctype html>
+<html lang="tr" data-title-tr="Yenilikler — Custom Launcher" data-title-en="What's new — Custom Launcher">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Yenilikler — Custom Launcher</title>
+<meta name="description" content="Custom Launcher sürüm geçmişi / release history">
+<link rel="icon" href="/img/logo.svg" type="image/svg+xml">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/site.css">
+</head>
+<body>
+
+<nav>
+  <div class="wrap">
+    <a class="brand" href="/"><img src="/img/logo.svg" alt="">Custom Launcher</a>
+    <div class="links">
+      <a href="/#features"><span lang="tr">Özellikler</span><span lang="en">Features</span></a>
+      <a href="/#dualboot">Dual-boot</a>
+      <a href="/#install"><span lang="tr">Kurulum</span><span lang="en">Install</span></a>
+      <a href="/docs"><span lang="tr">Belgeler</span><span lang="en">Docs</span></a>
+      <a class="on" href="/changelog"><span lang="tr">Yenilikler</span><span lang="en">What's new</span></a>
+    </div>
+    <div class="lang" role="group" aria-label="Language">
+      <button data-lang="tr">TR</button><button data-lang="en">EN</button>
+    </div>
+    <a class="gh" href="https://github.com/Denizsty/custom-launcher" aria-label="GitHub">
+      <svg width="20" height="20" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0016 8c0-4.42-3.58-8-8-8z"/></svg>
+      <span>GitHub</span>
+    </a>
+  </div>
+</nav>
+
+<header class="page-head">
+  <div class="wrap">
+    <div class="eyebrow"><span lang="tr">Yenilikler</span><span lang="en">What's new</span></div>
+    <h1><span lang="tr">Sürüm geçmişi</span><span lang="en">Release history</span></h1>
+    <p class="lead"><span lang="tr">Her sürüm GitHub Actions ile derlenir ve testlerden geçer. İndirmeler için</span><span lang="en">Every release is built by GitHub Actions and passes the tests. For downloads see</span>
+      <a href="https://github.com/Denizsty/custom-launcher/releases" style="color:#c4b5fd">GitHub Releases</a>.</p>
+  </div>
+</header>
+<main class="wrap" style="padding-bottom:80px">
+    <article class="release reveal" id="v1.8.0">
+      <div class="when"><b>v1.8.0</b><span>2026-12-06</span><br><span class="tag"><span lang="tr">Son sürüm</span><span lang="en">Latest</span></span></div>
+      <div>
+        <h3><span lang="tr">Büyük ekran, servisler, eklentiler</span><span lang="en">Big screen, services, plugins</span></h3>
+        <ul>
+        <li><span lang="tr"><b>Büyük ekran (TV) modu</b>: tam ekran karolar, oyun kolu (Linux joystick, Windows XInput) ve klavyeyle gezinme; <kbd>F11</kbd>, tepsi menüsü veya <code>--bigscreen</code></span><span lang="en"><b>Big screen (TV) mode</b>: fullscreen tiles, navigate with a gamepad (Linux joystick, Windows XInput) or keyboard; <kbd>F11</kbd>, tray menu or <code>--bigscreen</code></span></li>
+        <li><span lang="tr"><b>Docker, Compose, systemd ve SSH kartları</b>: durdurunca <code>docker stop</code> / <code>compose down</code> / <code>systemctl stop</code>; tam taramada kapsayıcılar, kullanıcı servisleri ve <code>~/.ssh/config</code> bulunur</span><span lang="en"><b>Docker, Compose, systemd and SSH cards</b>: stopping runs <code>docker stop</code> / <code>compose down</code> / <code>systemctl stop</code>; the full scan finds containers, user services and <code>~/.ssh/config</code> hosts</span></li>
+        <li><span lang="tr">Her komut kartı için <b>terminalde aç</b> seçeneği ve özel <b>durdurma komutu</b></span><span lang="en"><b>Open in terminal</b> option and a custom <b>stop command</b> for every command card</span></li>
+        <li><span lang="tr"><b>Discord "Oynuyor" durumu</b> (isteğe bağlı, yerel IPC; internete veri gitmez)</span><span lang="en"><b>Discord "Playing" status</b> (optional, local IPC; nothing is sent online)</span></li>
+        <li><span lang="tr"><b>Eklentiler</b>: <code>plugins/*.py</code> içinde <code>setup(api)</code>; olaylar, menü eylemleri, bildirimler</span><span lang="en"><b>Plugins</b>: <code>setup(api)</code> in <code>plugins/*.py</code>; events, menu actions, notifications</span></li>
+        <li><span lang="tr"><b>10 hazır şablon</b>: HTTP sunucusu, npm, Docker, systemd, SSH, Minecraft, Jupyter, rsync yedeği, web sitesi</span><span lang="en"><b>10 ready-made templates</b>: HTTP server, npm, Docker, systemd, SSH, Minecraft, Jupyter, rsync backup, website</span></li>
+        <li><span lang="tr"><b>Linux AppImage</b> her sürümde; uygulama içinden kendini günceller. AUR, Flatpak ve winget tanımları hazır</span><span lang="en"><b>Linux AppImage</b> with every release; it updates itself in the app. AUR, Flatpak and winget manifests are ready</span></li>
+        <li><span lang="tr">Hata düzeltmeleri: bozuk <code>settings.json</code> artık yedeklenir, günlük süre sınırı iki kez sayılmaz, yönetici süreç durdurulamayınca açık mesaj</span><span lang="en">Fixes: a broken <code>settings.json</code> is backed up, the daily limit is no longer counted twice, a clear message when an elevated process cannot be stopped</span></li>
+        </ul>
+      </div>
+    </article>
+    <article class="release reveal" id="v1.7.0">
+      <div class="when"><b>v1.7.0</b><span>2026-12-06</span><br></div>
+      <div>
+        <h3><span lang="tr">Bilgisayarı tamamen tara</span><span lang="en">Full computer scan</span></h3>
+        <ul>
+        <li><span lang="tr">Linux: uygulama menüsü, Flatpak, Snap, AppImage, <code>/opt</code>, Wine önekleri ve bağlı Windows diskindeki Başlat menüsü</span><span lang="en">Linux: app menu, Flatpak, Snap, AppImage, <code>/opt</code>, Wine prefixes and the Start menu on a mounted Windows disk</span></li>
+        <li><span lang="tr">Windows: Başlat menüsü, Microsoft Store, kayıt defteri ve Program Files</span><span lang="en">Windows: Start menu, Microsoft Store, registry and Program Files</span></li>
+        <li><span lang="tr">Aynı adlı Linux + Windows programları tek kartta iki profil olur; tekrarlar ayıklanır</span><span lang="en">Linux + Windows programs with the same name become one card with two profiles; duplicates are removed</span></li>
+        </ul>
+      </div>
+    </article>
+    <article class="release reveal" id="v1.6.0">
+      <div class="when"><b>v1.6.0</b><span>2026-12-06</span><br></div>
+      <div>
+        <h3><span lang="tr">Sonraki 20 yenilik</span><span lang="en">Next 20 improvements</span></h3>
+        <ul>
+        <li><span lang="tr">Önce başlat / önce kapat kuralları, günlük süre sınırı, internet denetimi, yönetici olarak çalıştır, GPU seçimi, işlemci önceliği, <code>.env</code> dosyası</span><span lang="en">Start-first / close-first rules, daily limit, network check, run as admin, GPU choice, CPU priority, <code>.env</code> files</span></li>
+        <li><span lang="tr">Sunucu konsolu, log dışa aktarma, launcher dışında açılmış uygulamaları algılama</span><span lang="en">Server console, log export, detecting apps started outside the launcher</span></li>
+        <li><span lang="tr">ProtonDB rozeti, saat farkı düzeltmesi, vurgu rengi, kart ve yazı boyutu, kayıtlı filtreler</span><span lang="en">ProtonDB badge, clock-offset fix, accent color, card and font size, saved filters</span></li>
+        </ul>
+      </div>
+    </article>
+    <article class="release reveal" id="v1.5.0">
+      <div class="when"><b>v1.5.0</b><span>2026-12-06</span><br></div>
+      <div>
+        <h3><span lang="tr">En faydalı 20 yenilik</span><span lang="en">20 most useful improvements</span></h3>
+        <ul>
+        <li><span lang="tr">Klavyeyle gezinme, bulanık arama, çoklu seçim, <kbd>Ctrl</kbd><kbd>Z</kbd> geri al, bildirimler</span><span lang="en">Keyboard navigation, fuzzy search, multi-select, <kbd>Ctrl</kbd><kbd>Z</kbd> undo, notifications</span></li>
+        <li><span lang="tr">Kart başına Wine / Proton / umu-run; GameMode, MangoHud, gamescope</span><span lang="en">Wine / Proton / umu-run per card; GameMode, MangoHud, gamescope</span></li>
+        <li><span lang="tr">Zamanlama, oyun kaydı yedekleme, Epic / GOG / Ubisoft / EA / Battle.net içe aktarma, SteamGridDB kapakları</span><span lang="en">Schedules, save backups, Epic / GOG / Ubisoft / EA / Battle.net import, SteamGridDB covers</span></li>
+        <li><span lang="tr">Ayarlar penceresi, ilk açılış sihirbazı, Windows kurulum sihirbazı</span><span lang="en">Settings window, first-run wizard, Windows installer</span></li>
+        </ul>
+      </div>
+    </article>
+    <article class="release reveal" id="v1.4.0">
+      <div class="when"><b>v1.4.0</b><span>2026-12-06</span><br></div>
+      <div>
+        <h3><span lang="tr">Açılış animasyonu</span><span lang="en">Startup animation</span></h3>
+        <ul>
+        <li><span lang="tr">Animasyonlu açılış ekranı ve kademeli beliren kartlar</span><span lang="en">Animated splash screen and staggered card fade-in</span></li>
+        </ul>
+      </div>
+    </article>
+    <article class="release reveal" id="v1.3.0">
+      <div class="when"><b>v1.3.0</b><span>2026-12-06</span><br></div>
+      <div>
+        <h3><span lang="tr">10 yeni özellik</span><span lang="en">10 new features</span></h3>
+        <ul>
+        <li><span lang="tr">Arayüzden öğe ekleme ve düzenleme, kurulu programları ve oyun kütüphanelerini tarama</span><span lang="en">Add and edit items in the app, scan installed programs and game libraries</span></li>
+        <li><span lang="tr">Hızlı başlatıcı (<kbd>Ctrl</kbd><kbd>K</kbd>), sistem tepsisi, diğer OS'e yeniden başlat, modlar</span><span lang="en">Quick launcher (<kbd>Ctrl</kbd><kbd>K</kbd>), system tray, reboot into the other OS, modes</span></li>
+        <li><span lang="tr">Canlı CPU/RAM, sağlık denetimi, otomatik yedekler, temalar ve görünümler</span><span lang="en">Live CPU/RAM, health checks, automatic backups, themes and views</span></li>
+        </ul>
+      </div>
+    </article>
+    <article class="release reveal" id="v1.2.0">
+      <div class="when"><b>v1.2.0</b><span>2026-12-06</span><br></div>
+      <div>
+        <h3><span lang="tr">Uygulama içi güncelleme</span><span lang="en">In-app updates</span></h3>
+        <ul>
+        <li><span lang="tr">Yeni sürüm uygulamanın içinden indirilir ve doğrulanır (SHA-256)</span><span lang="en">New versions are downloaded and verified (SHA-256) inside the app</span></li>
+        </ul>
+      </div>
+    </article>
+    <article class="release reveal" id="v1.1.0">
+      <div class="when"><b>v1.1.0</b><span>2026-12-06</span><br></div>
+      <div>
+        <h3><span lang="tr">İngilizce</span><span lang="en">English</span></h3>
+        <ul>
+        <li><span lang="tr">Tüm arayüz ve hata mesajları İngilizce de; sistem diline göre otomatik</span><span lang="en">The whole UI and every error message in English too; picked from the system language</span></li>
+        </ul>
+      </div>
+    </article>
+    <article class="release reveal" id="v1.0.0">
+      <div class="when"><b>v1.0.0</b><span>2026-12-05</span><br></div>
+      <div>
+        <h3><span lang="tr">İlk sürüm</span><span lang="en">First release</span></h3>
+        <ul>
+        <li><span lang="tr">Linux ve Windows profilli kartlar, sürücü takma adları, güvenli komut onayı, dry-run</span><span lang="en">Cards with Linux and Windows profiles, drive aliases, confirmation for dangerous commands, dry-run</span></li>
+        </ul>
+      </div>
+    </article>
+</main>
+
+<footer>
+  <div class="wrap">
+    <span>© 2026 Custom Launcher · MIT</span>
+    <span>
+      <a href="https://github.com/Denizsty/custom-launcher">GitHub</a> ·
+      <a href="/docs"><span lang="tr">Belgeler</span><span lang="en">Docs</span></a> ·
+      <a href="/changelog"><span lang="tr">Yenilikler</span><span lang="en">What's new</span></a> ·
+      <a href="https://github.com/Denizsty/custom-launcher/releases"><span lang="tr">Sürümler</span><span lang="en">Releases</span></a> ·
+      <a href="https://github.com/Denizsty/custom-launcher/issues"><span lang="tr">Sorun bildir</span><span lang="en">Report an issue</span></a>
+    </span>
+  </div>
+</footer>
+
+<script src="/site.js"></script>
+</body>
+</html>

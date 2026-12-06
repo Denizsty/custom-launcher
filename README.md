@@ -30,6 +30,12 @@ Her öğe için ayrı `linux` / `windows` profili tanımlanır; açılışta akt
 - **Sunucu konsolu:** etkileşimli öğelere log panelinden komut gönderme; log dışa aktarma.
 - **Launcher dışında açılmış uygulamaları algılama**, **ProtonDB rozeti** (Linux'ta Steam oyunları), iki OS arası **saat farkı düzeltmesi**, **oturum açılınca tepside başlatma**.
 - **Görünüm:** vurgu rengi (7 renk), kart ve yazı boyutu, kapak önizleme, kayıtlı filtreler, 🔔 bildirim geçmişi.
+- **Bilgisayarı tamamen tara:** uygulama menüsü, Flatpak, Snap, AppImage, Wine önekleri, bağlı Windows diski, kayıt defteri, Microsoft Store, oyun kütüphaneleri.
+- **Büyük ekran (TV) modu:** tam ekran karolar, **oyun kolu** (Linux joystick, Windows XInput) veya klavyeyle gezinme. `F11`, tepsi menüsü veya `--bigscreen`.
+- **Docker, Compose, systemd ve SSH kartları:** durdurunca `docker stop` / `compose down` / `systemctl stop` çalışır; tam taramada kapsayıcılar, kullanıcı servisleri ve `~/.ssh/config` sunucuları bulunur. Her komut kartı terminalde açılabilir.
+- **Discord "Oynuyor" durumu** (isteğe bağlı), **eklentiler** (`plugins/*.py`) ve **10 hazır şablon** (＋ → Şablondan ekle).
+
+Ayrıntılı kılavuz: **[custom-launcher.vercel.app/docs](https://custom-launcher.vercel.app/docs)** · Sürüm geçmişi: **[/changelog](https://custom-launcher.vercel.app/changelog)**
 
 ---
 
@@ -45,6 +51,10 @@ Güncellemek için aynı komutu tekrar çalıştırın. Kaldırmak için:
 ```bash
 curl -fsSL https://raw.githubusercontent.com/Denizsty/custom-launcher/main/install.sh | bash -s -- --uninstall
 ```
+
+### Linux (AppImage)
+[Releases](https://github.com/Denizsty/custom-launcher/releases/latest) sayfasından **CustomLauncher-x86_64.AppImage** dosyasını indirin, çalıştırılabilir yapın (`chmod +x`) ve açın. Kurulum istemez, uygulamanın içinden kendini günceller.
+AUR, Flatpak ve winget tanımları [packaging/](packaging/README.md) klasöründe hazırdır (henüz bu depolara gönderilmedi).
 
 ### Windows
 [Releases](https://github.com/Denizsty/custom-launcher/releases/latest) sayfasından:
@@ -94,6 +104,7 @@ Launcher en fazla 6 saatte bir yalnızca GitHub API'sine (`api.github.com`) son 
 | `custom-launcher --quick` | Hızlı başlatıcıyı açar (launcher açıksa isteği ona iletir) |
 | `custom-launcher --reboot-other` | Diğer işletim sistemine yeniden başlatır (`--yes` ile onay sormaz) |
 | `custom-launcher --minimized` | Pencereyi açmadan sistem tepsisinde başlar (oturum açılışında otomatik başlatma için) |
+| `custom-launcher --bigscreen` | Büyük ekran (TV / oyun kolu) modunda açar |
 
 **Kısayollar:** `Ctrl+K` hızlı başlatıcı · `Ctrl+N` yeni öğe · `Ctrl+F` arama · `Esc` aramayı temizle · `F5` yeniden yükle · `Ctrl+L` log paneli · `Ctrl+,` ayarlar · `Ctrl+Z` geri al · `F1` tüm kısayollar.
 **Kartlarda:** ok tuşları gezinir · `Enter` başlatır (çalışıyorsa penceresini öne getirir) · `Boşluk` / `Ctrl+tık` seçer · `F` favori · `E` düzenle · `Delete` sil. Birden çok kart seçilince üstte toplu işlem çubuğu çıkar.
@@ -268,6 +279,10 @@ Steam ile başlatılan oyunlarda takip edilen süreç `steam` komutudur, oyunun 
 | `notifications` | `true` | Çökme, sağlık hatası, güncelleme ve zamanlama için masaüstü bildirimi |
 | `steamgriddb_api_key` | `""` | Kapak indirmek için (steamgriddb.com → Preferences → API); yalnızca oyun adı gönderilir |
 | `disk_warn_percent` | `10` | Sistem diskinde boş alan bu yüzdenin altına inince uyar |
+| `gamepad` | `true` | Büyük ekran modunda oyun kolu (Start ile açılır) |
+| `discord_presence` | `false` | Discord'da "Oynuyor" durumu (yalnızca Oyun kategorisi) |
+| `discord_client_id` | `""` | Discord Developer Portal → Application ID |
+| `plugins_enabled` | `false` | `plugins/*.py` eklentilerini yükle (yalnızca güvendiğiniz kod) |
 
 Bu ayarların hepsi **⚙ → Ayarlar** (`Ctrl+,`) penceresinden de değiştirilebilir.
 | `check_updates` | `true` | Açılışta yeni sürümü denetle (en fazla 6 saatte bir) |

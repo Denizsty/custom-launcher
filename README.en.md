@@ -30,6 +30,12 @@ Each item has separate `linux` / `windows` profiles, and the active OS is detect
 - **Server console:** send commands to interactive items from the log panel; log export.
 - **Detects apps opened outside the launcher**, **ProtonDB badges** (Steam games on Linux), dual-boot **clock fix**, **start in the tray at login**.
 - **Appearance:** accent color (7 choices), card and font size, cover preview, saved filters, 🔔 notification history.
+- **Full computer scan:** app menu, Flatpak, Snap, AppImage, Wine prefixes, a mounted Windows disk, the registry, Microsoft Store, game libraries.
+- **Big screen (TV) mode:** fullscreen tiles, navigate with a **gamepad** (Linux joystick, Windows XInput) or keyboard. `F11`, the tray menu or `--bigscreen`.
+- **Docker, Compose, systemd and SSH cards:** stopping runs `docker stop` / `compose down` / `systemctl stop`; the full scan finds containers, user services and `~/.ssh/config` hosts. Any command card can open in a terminal.
+- **Discord "Playing" status** (optional), **plugins** (`plugins/*.py`) and **10 ready-made templates** (＋ → Add from template).
+
+Full guide: **[custom-launcher.vercel.app/docs](https://custom-launcher.vercel.app/docs)** · Release history: **[/changelog](https://custom-launcher.vercel.app/changelog)**
 
 ---
 
@@ -45,6 +51,10 @@ Run the same command again to update. To uninstall:
 ```bash
 curl -fsSL https://raw.githubusercontent.com/Denizsty/custom-launcher/main/install.sh | bash -s -- --uninstall
 ```
+
+### Linux (AppImage)
+Download **CustomLauncher-x86_64.AppImage** from the [Releases](https://github.com/Denizsty/custom-launcher/releases/latest) page, make it executable (`chmod +x`) and open it. No install needed; it updates itself from inside the app.
+AUR, Flatpak and winget manifests are ready in [packaging/](packaging/README.md) (not submitted to those repositories yet).
 
 ### Windows
 From the [Releases](https://github.com/Denizsty/custom-launcher/releases/latest) page:
@@ -94,6 +104,7 @@ To share one list between both operating systems, put the configuration on a sha
 | `custom-launcher --quick` | Opens the quick launcher (hands the request to the running launcher if open) |
 | `custom-launcher --reboot-other` | Restarts into the other operating system (`--yes` skips the prompt) |
 | `custom-launcher --minimized` | Starts in the system tray without opening the window (for autostart at login) |
+| `custom-launcher --bigscreen` | Opens in big screen (TV / gamepad) mode |
 
 **Shortcuts:** `Ctrl+K` quick launcher · `Ctrl+N` new item · `Ctrl+F` search · `Esc` clear search · `F5` reload · `Ctrl+L` log panel · `Ctrl+,` settings · `Ctrl+Z` undo · `F1` all shortcuts.
 **On cards:** arrow keys navigate · `Enter` launches (or brings the window to front if running) · `Space` / `Ctrl+click` selects · `F` favorite · `E` edit · `Delete` removes. When several cards are selected, a bulk-action bar appears on top.
@@ -268,6 +279,10 @@ For Steam games, the tracked process is the `steam` command, not the game itself
 | `notifications` | `true` | Desktop notifications for crashes, health failures, updates and schedules |
 | `steamgriddb_api_key` | `""` | For downloading covers (steamgriddb.com → Preferences → API); only the game name is sent |
 | `disk_warn_percent` | `10` | Warn when free space on the system disk drops below this percentage |
+| `gamepad` | `true` | Gamepad in big screen mode (Start opens it) |
+| `discord_presence` | `false` | "Playing" status on Discord (Game category only) |
+| `discord_client_id` | `""` | Discord Developer Portal → Application ID |
+| `plugins_enabled` | `false` | Load `plugins/*.py` plugins (only code you trust) |
 
 All of these can also be changed in **⚙ → Settings** (`Ctrl+,`).
 | `check_updates` | `true` | Check for a new version at startup (at most every 6 hours) |

@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="tr">
+<html lang="tr" data-title-tr="Custom Launcher — Dual-boot uygulama başlatıcı" data-title-en="Custom Launcher — The dual-boot app launcher">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -12,189 +12,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500&display=swap" rel="stylesheet">
-<style>
-  :root {
-    --bg: #0b0d12; --bg2: #10131a; --panel: #141824; --line: #222838;
-    --text: #e5e7ef; --muted: #8d94ab; --dim: #5e657c;
-    --a: #6366f1; --b: #8b5cf6; --ok: #34d399; --warn: #fbbf24;
-    --radius: 16px;
-  }
-  * { box-sizing: border-box; }
-  html { scroll-behavior: smooth; }
-  body {
-    margin: 0; background: var(--bg); color: var(--text);
-    font: 16px/1.6 Inter, system-ui, -apple-system, "Segoe UI", sans-serif;
-    -webkit-font-smoothing: antialiased; overflow-x: hidden;
-  }
-  a { color: inherit; text-decoration: none; }
-  .wrap { max-width: 1160px; margin: 0 auto; padding: 0 24px; }
-  code, .mono { font-family: "JetBrains Mono", ui-monospace, Consolas, monospace; }
-
-  /* --- Gezinme --- */
-  nav {
-    position: sticky; top: 0; z-index: 10;
-    background: rgba(11, 13, 18, .78); backdrop-filter: blur(14px);
-    border-bottom: 1px solid var(--line);
-  }
-  nav .wrap { display: flex; align-items: center; gap: 28px; height: 64px; }
-  .brand { display: flex; align-items: center; gap: 10px; font-weight: 800; font-size: 17px; }
-  .brand img { width: 30px; height: 30px; }
-  .links { display: flex; gap: 22px; margin-left: auto; color: var(--muted); font-size: 14.5px; font-weight: 500; }
-  .links a:hover { color: var(--text); }
-  .lang {
-    display: flex; border: 1px solid var(--line); border-radius: 10px; overflow: hidden; font-size: 13px; font-weight: 700;
-  }
-  .lang button {
-    background: none; border: 0; color: var(--muted); padding: 7px 11px; cursor: pointer; font: inherit;
-  }
-  .lang button.on { background: var(--panel); color: var(--text); }
-  .gh { display: flex; align-items: center; gap: 6px; color: var(--muted); font-size: 14px; font-weight: 600; }
-  .gh:hover { color: var(--text); }
-
-  /* --- Giriş --- */
-  header { position: relative; padding: 84px 0 40px; text-align: center; }
-  header::before {
-    content: ""; position: absolute; inset: -200px 0 auto; height: 700px; z-index: -1;
-    background: radial-gradient(600px 300px at 50% 30%, rgba(139, 92, 246, .28), transparent 70%),
-                radial-gradient(500px 260px at 25% 10%, rgba(99, 102, 241, .18), transparent 70%);
-  }
-  .pill {
-    display: inline-flex; align-items: center; gap: 8px; padding: 6px 14px; border-radius: 999px;
-    border: 1px solid rgba(139, 92, 246, .4); background: rgba(139, 92, 246, .1);
-    color: #c4b5fd; font-size: 13px; font-weight: 600;
-  }
-  .pill i { width: 7px; height: 7px; border-radius: 50%; background: var(--ok); box-shadow: 0 0 10px var(--ok); }
-  h1 {
-    font-size: clamp(38px, 6.2vw, 72px); line-height: 1.04; letter-spacing: -.035em;
-    margin: 22px auto 18px; max-width: 900px; font-weight: 800;
-  }
-  h1 em {
-    font-style: normal;
-    background: linear-gradient(100deg, #818cf8, #a78bfa 45%, #f0abfc);
-    -webkit-background-clip: text; background-clip: text; color: transparent;
-  }
-  .lead { color: var(--muted); font-size: clamp(17px, 2vw, 20px); max-width: 680px; margin: 0 auto 34px; }
-  .cta { display: flex; gap: 12px; justify-content: center; flex-wrap: wrap; }
-  .btn {
-    display: inline-flex; align-items: center; gap: 10px; padding: 14px 22px; border-radius: 12px;
-    font-weight: 700; font-size: 15.5px; border: 1px solid var(--line); background: var(--panel);
-    transition: transform .15s, border-color .15s, background .15s;
-  }
-  .btn:hover { transform: translateY(-2px); border-color: #3a4358; }
-  .btn.primary { background: linear-gradient(135deg, var(--a), var(--b)); border: 0; color: #fff;
-    box-shadow: 0 10px 30px -10px rgba(139, 92, 246, .7); }
-  .btn small { font-weight: 500; opacity: .75; font-size: 12.5px; }
-  .meta { margin-top: 14px; color: var(--dim); font-size: 13px; }
-
-  .shot {
-    margin: 56px auto 0; max-width: 1080px; border-radius: 18px; overflow: hidden;
-    border: 1px solid #2a3043; background: #0e1118;
-    box-shadow: 0 40px 120px -30px rgba(99, 102, 241, .45), 0 0 0 1px rgba(255, 255, 255, .02);
-  }
-  .shot .bar { display: flex; gap: 7px; padding: 12px 14px; border-bottom: 1px solid var(--line); }
-  .shot .bar i { width: 11px; height: 11px; border-radius: 50%; background: #2a3043; }
-  .shot img { display: block; width: 100%; height: auto; }
-
-  /* --- Bölümler --- */
-  section { padding: 96px 0; }
-  .eyebrow { color: #a78bfa; font-weight: 700; font-size: 13px; letter-spacing: .14em; text-transform: uppercase; }
-  h2 { font-size: clamp(30px, 4vw, 44px); letter-spacing: -.025em; line-height: 1.1; margin: 10px 0 14px; }
-  .sub { color: var(--muted); max-width: 640px; font-size: 17.5px; margin: 0 0 44px; }
-
-  .grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; }
-  .card {
-    background: linear-gradient(180deg, var(--panel), #11141d); border: 1px solid var(--line);
-    border-radius: var(--radius); padding: 24px; transition: border-color .2s, transform .2s;
-  }
-  .card:hover { border-color: #39415a; transform: translateY(-3px); }
-  .ico {
-    width: 44px; height: 44px; border-radius: 12px; display: grid; place-items: center; font-size: 21px;
-    background: rgba(139, 92, 246, .14); margin-bottom: 14px;
-  }
-  .card h3 { margin: 0 0 6px; font-size: 17.5px; letter-spacing: -.01em; }
-  .card p { margin: 0; color: var(--muted); font-size: 15px; }
-
-  /* --- Dual-boot şeridi --- */
-  .split { display: grid; grid-template-columns: 1.05fr 1fr; gap: 48px; align-items: center; }
-  .os {
-    display: grid; grid-template-columns: 1fr auto 1fr; gap: 14px; align-items: center;
-  }
-  .osbox { background: var(--panel); border: 1px solid var(--line); border-radius: 14px; padding: 18px; }
-  .osbox b { display: block; margin-bottom: 8px; font-size: 14px; }
-  .osbox code { display: block; font-size: 12.5px; color: #c4b5fd; word-break: break-all; }
-  .arrow { font-size: 22px; color: var(--dim); }
-  .json {
-    margin-top: 14px; background: #08090d; border: 1px solid var(--line); border-radius: 14px; padding: 18px 20px;
-    font-size: 13.5px; line-height: 1.7; overflow-x: auto; white-space: pre;
-  }
-  .json .k { color: #93c5fd; } .json .s { color: #86efac; } .json .v { color: #fcd34d; }
-  .checks { list-style: none; padding: 0; margin: 22px 0 0; display: grid; gap: 10px; }
-  .checks li { display: flex; gap: 10px; color: var(--muted); }
-  .checks li::before { content: "✓"; color: var(--ok); font-weight: 800; }
-
-  /* --- Galeri --- */
-  .gallery { display: grid; grid-template-columns: 1.4fr 1fr; gap: 16px; }
-  .gallery figure { margin: 0; border-radius: 14px; overflow: hidden; border: 1px solid var(--line); background: var(--panel); }
-  .gallery img { display: block; width: 100%; height: 100%; object-fit: cover; }
-  .gallery .stack { display: grid; gap: 16px; }
-  figcaption { padding: 10px 14px; font-size: 13.5px; color: var(--muted); border-top: 1px solid var(--line); }
-
-  /* --- Kurulum --- */
-  .install { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
-  .term {
-    background: #08090d; border: 1px solid var(--line); border-radius: 14px; overflow: hidden;
-  }
-  .term header {
-    all: unset; display: flex; align-items: center; justify-content: space-between;
-    padding: 12px 16px; border-bottom: 1px solid var(--line); font-weight: 700; font-size: 14.5px;
-  }
-  .term pre { margin: 0; padding: 18px 16px; font-size: 13.5px; white-space: pre-wrap; word-break: break-all; color: #d6d9e4; }
-  .term pre .p { color: var(--dim); user-select: none; }
-  .copy {
-    background: var(--panel); border: 1px solid var(--line); color: var(--muted); border-radius: 8px;
-    padding: 5px 10px; font: 600 12.5px Inter, sans-serif; cursor: pointer;
-  }
-  .copy:hover { color: var(--text); }
-  .term .body { padding: 18px 16px; color: var(--muted); font-size: 15px; }
-  .term .body .btn { margin: 6px 8px 0 0; padding: 11px 16px; font-size: 14.5px; }
-  .note { color: var(--dim); font-size: 13.5px; margin-top: 12px; }
-
-  /* --- Kısayollar --- */
-  .keys { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; }
-  .key { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 14px 16px; font-size: 14.5px; color: var(--muted); }
-  kbd {
-    display: inline-block; font: 700 12.5px "JetBrains Mono", monospace; color: var(--text);
-    background: #1b1f2b; border: 1px solid #2e3446; border-bottom-width: 2px; border-radius: 6px; padding: 2px 7px; margin-right: 6px;
-  }
-
-  footer { border-top: 1px solid var(--line); padding: 36px 0; color: var(--dim); font-size: 14px; }
-  footer .wrap { display: flex; justify-content: space-between; gap: 20px; flex-wrap: wrap; }
-  footer a:hover { color: var(--text); }
-
-  /* Dil: yalnızca etkin dili göster */
-  html[lang="tr"] [lang="en"], html[lang="en"] [lang="tr"] { display: none !important; }
-
-  .reveal { opacity: 0; transform: translateY(18px); transition: opacity .6s ease, transform .6s ease; }
-  .reveal.in { opacity: 1; transform: none; }
-  @media (prefers-reduced-motion: reduce) { .reveal { opacity: 1; transform: none; transition: none; } * { scroll-behavior: auto; } }
-
-  @media (max-width: 900px) {
-    .grid { grid-template-columns: 1fr 1fr; }
-    .split, .install, .gallery { grid-template-columns: 1fr; }
-    .keys { grid-template-columns: 1fr 1fr; }
-    .links { display: none; }
-    nav .wrap { gap: 14px; }
-    .lang { margin-left: auto; }
-  }
-  @media (max-width: 560px) {
-    .wrap { padding: 0 16px; }
-    .grid, .keys { grid-template-columns: 1fr; }
-    .os { grid-template-columns: 1fr; } .arrow { transform: rotate(90deg); justify-self: center; }
-    header { padding-top: 56px; }
-    section { padding: 72px 0; }
-    .gh span { display: none; }
-  }
-</style>
+<link rel="stylesheet" href="/site.css">
 </head>
 <body>
 
@@ -205,7 +23,8 @@
       <a href="#features"><span lang="tr">Özellikler</span><span lang="en">Features</span></a>
       <a href="#dualboot">Dual-boot</a>
       <a href="#install"><span lang="tr">Kurulum</span><span lang="en">Install</span></a>
-      <a href="https://github.com/Denizsty/custom-launcher#readme"><span lang="tr">Belgeler</span><span lang="en">Docs</span></a>
+      <a href="/docs"><span lang="tr">Belgeler</span><span lang="en">Docs</span></a>
+      <a href="/changelog"><span lang="tr">Yenilikler</span><span lang="en">What's new</span></a>
     </div>
     <div class="lang" role="group" aria-label="Language">
       <button data-lang="tr">TR</button><button data-lang="en">EN</button>
@@ -219,7 +38,7 @@
 
 <header>
   <div class="wrap">
-    <span class="pill"><i></i><span class="ver">v1.6</span> ·
+    <span class="pill"><i></i><span class="ver">v1.8.0</span> ·
       <span lang="tr">Açık kaynak · MIT</span><span lang="en">Open source · MIT</span></span>
     <h1>
       <span lang="tr">İki işletim sistemi,<br><em>tek bir başlatıcı.</em></span>
@@ -234,9 +53,9 @@
         <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M3 5.5 10.5 4.5v7H3zM11.5 4.4 21 3v8.5h-9.5zM3 12.5h7.5v7L3 18.5zM11.5 12.5H21V21l-9.5-1.4z"/></svg>
         <span><span lang="tr">Windows için indir</span><span lang="en">Download for Windows</span></span>
       </a>
-      <a class="btn" href="#install">
+      <a class="btn" href="https://github.com/Denizsty/custom-launcher/releases/latest/download/CustomLauncher-x86_64.AppImage">
         <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M4 17l6-5-6-5M12 19h8"/></svg>
-        <span><span lang="tr">Linux'a kur</span><span lang="en">Install on Linux</span></span>
+        <span><span lang="tr">Linux için indir</span><span lang="en">Download for Linux</span> <small>AppImage</small></span>
       </a>
     </div>
     <p class="meta"><span lang="tr">Windows 10/11 · Ubuntu, Fedora, Arch ve diğerleri · Python gerekmez (Windows)</span><span lang="en">Windows 10/11 · Ubuntu, Fedora, Arch and more · No Python needed (Windows)</span></p>
@@ -279,6 +98,15 @@
       <div class="card reveal"><div class="ico">🛡️</div>
         <h3><span lang="tr">Güvenli</span><span lang="en">Safe by default</span></h3>
         <p><span lang="tr"><code>rm -rf</code>, <code>format</code>, <code>bcdedit</code> gibi komutlardan önce onay ister. Dry-run ile ne çalışacağını görün.</span><span lang="en">Asks before commands like <code>rm -rf</code>, <code>format</code> or <code>bcdedit</code>. Dry-run shows what would run.</span></p></div>
+      <div class="card reveal"><div class="ico">📺</div>
+        <h3><span lang="tr">Büyük ekran modu</span><span lang="en">Big screen mode</span></h3>
+        <p><span lang="tr">TV için tam ekran karolar; oyun kolu (Xbox / XInput, Linux joystick) veya klavyeyle gezinin. <kbd>F11</kbd> ya da kolda Start.</span><span lang="en">Fullscreen tiles for your TV; navigate with a gamepad (Xbox / XInput, Linux joystick) or keyboard. <kbd>F11</kbd> or Start on the pad.</span></p></div>
+      <div class="card reveal"><div class="ico">🐳</div>
+        <h3><span lang="tr">Docker, systemd, SSH</span><span lang="en">Docker, systemd, SSH</span></h3>
+        <p><span lang="tr">Kapsayıcılar, Compose projeleri, kullanıcı servisleri ve <code>~/.ssh/config</code> sunucuları kart olur; durdurunca doğru komut çalışır.</span><span lang="en">Containers, Compose projects, user services and <code>~/.ssh/config</code> hosts become cards; stopping runs the right command.</span></p></div>
+      <div class="card reveal"><div class="ico">🧩</div>
+        <h3><span lang="tr">Eklentiler ve şablonlar</span><span lang="en">Plugins and templates</span></h3>
+        <p><span lang="tr">10 hazır şablon (HTTP sunucusu, npm, Minecraft, Jupyter…) ve Python eklentileri. Discord'da "Oynuyor" durumu.</span><span lang="en">10 ready-made templates (HTTP server, npm, Minecraft, Jupyter…) and Python plugins. "Playing" status on Discord.</span></p></div>
       <div class="card reveal"><div class="ico">🎨</div>
         <h3><span lang="tr">Size göre</span><span lang="en">Make it yours</span></h3>
         <p><span lang="tr">Açık/koyu tema, 7 vurgu rengi, ızgara/kompakt/liste görünüm, Türkçe ve İngilizce arayüz.</span><span lang="en">Light/dark theme, 7 accent colors, grid/compact/list views, Turkish and English UI.</span></p></div>
@@ -353,7 +181,9 @@
         <pre class="mono" id="linux-cmd"><span class="p">$ </span>curl -fsSL https://raw.githubusercontent.com/Denizsty/custom-launcher/main/install.sh | bash</pre>
         <div class="body" style="padding-top:0">
           <span lang="tr">Gereksinim: <code>git</code>, Python 3.10+ ve <code>python3-venv</code>. Aynı komut günceller; kaldırmak için sonuna <code>-s -- --uninstall</code> ekleyin.</span>
-          <span lang="en">Needs <code>git</code>, Python 3.10+ and <code>python3-venv</code>. The same command updates; add <code>-s -- --uninstall</code> to remove.</span>
+          <span lang="en">Needs <code>git</code>, Python 3.10+ and <code>python3-venv</code>. The same command updates; add <code>-s -- --uninstall</code> to remove.</span><br>
+          <a class="btn" href="https://github.com/Denizsty/custom-launcher/releases/latest/download/CustomLauncher-x86_64.AppImage">AppImage</a>
+          <p class="note"><span lang="tr">AppImage kurulum istemez: indirin, çalıştırılabilir yapın, açın. Kendini uygulama içinden günceller.</span><span lang="en">The AppImage needs no install: download, make it executable, open. It updates itself from inside the app.</span></p>
         </div>
       </div>
       <div class="term reveal">
@@ -375,53 +205,14 @@
     <span>© 2026 Custom Launcher · MIT</span>
     <span>
       <a href="https://github.com/Denizsty/custom-launcher">GitHub</a> ·
+      <a href="/docs"><span lang="tr">Belgeler</span><span lang="en">Docs</span></a> ·
+      <a href="/changelog"><span lang="tr">Yenilikler</span><span lang="en">What's new</span></a> ·
       <a href="https://github.com/Denizsty/custom-launcher/releases"><span lang="tr">Sürümler</span><span lang="en">Releases</span></a> ·
       <a href="https://github.com/Denizsty/custom-launcher/issues"><span lang="tr">Sorun bildir</span><span lang="en">Report an issue</span></a>
     </span>
   </div>
 </footer>
 
-<script>
-  // Dil: kayıtlı seçim → tarayıcı dili → Türkçe değilse İngilizce
-  (function () {
-    var saved = null;
-    try { saved = localStorage.getItem("cl-lang"); } catch (e) {}
-    var lang = saved || ((navigator.language || "en").toLowerCase().startsWith("tr") ? "tr" : "en");
-    function set(l) {
-      document.documentElement.lang = l;
-      document.querySelectorAll(".lang button").forEach(function (b) { b.classList.toggle("on", b.dataset.lang === l); });
-      document.title = l === "tr" ? "Custom Launcher — Dual-boot uygulama başlatıcı" : "Custom Launcher — The dual-boot app launcher";
-      try { localStorage.setItem("cl-lang", l); } catch (e) {}
-    }
-    set(lang);
-    document.querySelectorAll(".lang button").forEach(function (b) { b.onclick = function () { set(b.dataset.lang); }; });
-
-    // Kopyala
-    document.querySelectorAll(".copy").forEach(function (btn) {
-      btn.onclick = function () {
-        var el = document.getElementById(btn.dataset.copy);
-        var text = el.innerText.replace(/^\$ /, "");
-        (navigator.clipboard ? navigator.clipboard.writeText(text) : Promise.reject()).then(function () {
-          var old = btn.innerHTML; btn.textContent = "✓"; setTimeout(function () { btn.innerHTML = old; }, 1400);
-        }).catch(function () {});
-      };
-    });
-
-    // Kaydırınca belirme
-    var io = "IntersectionObserver" in window ? new IntersectionObserver(function (es) {
-      es.forEach(function (e) { if (e.isIntersecting) { e.target.classList.add("in"); io.unobserve(e.target); } });
-    }, { threshold: .12 }) : null;
-    document.querySelectorAll(".reveal").forEach(function (el, i) {
-      el.style.transitionDelay = (i % 3) * 70 + "ms";
-      io ? io.observe(el) : el.classList.add("in");
-    });
-
-    // En son sürüm numarası (GitHub API; başarısızsa sabit metin kalır)
-    fetch("https://api.github.com/repos/Denizsty/custom-launcher/releases/latest")
-      .then(function (r) { return r.ok ? r.json() : null; })
-      .then(function (d) { if (d && d.tag_name) document.querySelector(".ver").textContent = d.tag_name; })
-      .catch(function () {});
-  })();
-</script>
+<script src="/site.js"></script>
 </body>
 </html>

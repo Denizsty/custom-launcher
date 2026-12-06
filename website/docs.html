@@ -1,0 +1,224 @@
+<!doctype html>
+<html lang="tr" data-title-tr="Belgeler — Custom Launcher" data-title-en="Docs — Custom Launcher">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Belgeler — Custom Launcher</title>
+<meta name="description" content="Custom Launcher kullanım kılavuzu / user guide">
+<link rel="icon" href="/img/logo.svg" type="image/svg+xml">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/site.css">
+</head>
+<body>
+
+<nav>
+  <div class="wrap">
+    <a class="brand" href="/"><img src="/img/logo.svg" alt="">Custom Launcher</a>
+    <div class="links">
+      <a href="/#features"><span lang="tr">Özellikler</span><span lang="en">Features</span></a>
+      <a href="/#dualboot">Dual-boot</a>
+      <a href="/#install"><span lang="tr">Kurulum</span><span lang="en">Install</span></a>
+      <a class="on" href="/docs"><span lang="tr">Belgeler</span><span lang="en">Docs</span></a>
+      <a href="/changelog"><span lang="tr">Yenilikler</span><span lang="en">What's new</span></a>
+    </div>
+    <div class="lang" role="group" aria-label="Language">
+      <button data-lang="tr">TR</button><button data-lang="en">EN</button>
+    </div>
+    <a class="gh" href="https://github.com/Denizsty/custom-launcher" aria-label="GitHub">
+      <svg width="20" height="20" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0016 8c0-4.42-3.58-8-8-8z"/></svg>
+      <span>GitHub</span>
+    </a>
+  </div>
+</nav>
+
+<header class="page-head">
+  <div class="wrap">
+    <div class="eyebrow"><span lang="tr">Belgeler</span><span lang="en">Docs</span></div>
+    <h1><span lang="tr">Kullanım kılavuzu</span><span lang="en">User guide</span></h1>
+    <p class="lead"><span lang="tr">Kurulumdan eklenti yazmaya kadar her şey. Ayrıca uygulamada <kbd>F1</kbd>.</span><span lang="en">Everything from installing to writing plugins. Also <kbd>F1</kbd> in the app.</span></p>
+  </div>
+</header>
+<div class="wrap docs">
+  <aside class="toc" aria-label="Contents">
+      <a href="#install"><span lang="tr">Kurulum</span><span lang="en">Install</span></a>
+      <a href="#first-run"><span lang="tr">İlk açılış</span><span lang="en">First run</span></a>
+      <a href="#cards"><span lang="tr">Kartlar</span><span lang="en">Cards</span></a>
+      <a href="#types"><span lang="tr">Kart türleri</span><span lang="en">Card types</span></a>
+      <a href="#dualboot"><span lang="tr">Dual-boot</span><span lang="en">Dual-boot</span></a>
+      <a href="#games"><span lang="tr">Linux'ta oyunlar</span><span lang="en">Games on Linux</span></a>
+      <a href="#rules"><span lang="tr">Kurallar ve modlar</span><span lang="en">Rules and modes</span></a>
+      <a href="#servers"><span lang="tr">Sunucular</span><span lang="en">Servers</span></a>
+      <a href="#bigscreen"><span lang="tr">Büyük ekran</span><span lang="en">Big screen</span></a>
+      <a href="#discord"><span lang="tr">Discord</span><span lang="en">Discord</span></a>
+      <a href="#templates"><span lang="tr">Şablonlar</span><span lang="en">Templates</span></a>
+      <a href="#plugins"><span lang="tr">Eklentiler</span><span lang="en">Plugins</span></a>
+      <a href="#cli"><span lang="tr">Komut satırı</span><span lang="en">Command line</span></a>
+      <a href="#files"><span lang="tr">Dosyalar</span><span lang="en">Files</span></a>
+      <a href="#privacy"><span lang="tr">Gizlilik</span><span lang="en">Privacy</span></a>
+      <a href="#faq"><span lang="tr">SSS</span><span lang="en">FAQ</span></a>
+  </aside>
+  <article class="doc">
+<h2 id="install"><span lang="tr">Kurulum</span><span lang="en">Install</span></h2>
+
+<h3>Windows</h3>
+<p lang="tr"><a href="https://github.com/Denizsty/custom-launcher/releases/latest/download/CustomLauncher-Setup.exe">CustomLauncher-Setup.exe</a> kullanıcı başına kurulur, yönetici izni istemez. Taşınabilir <code>CustomLauncher.exe</code> de var. Python gerekmez.</p><p lang="en"><a href="https://github.com/Denizsty/custom-launcher/releases/latest/download/CustomLauncher-Setup.exe">CustomLauncher-Setup.exe</a> installs per user and does not ask for admin rights. A portable <code>CustomLauncher.exe</code> is also available. No Python needed.</p>
+<div class="callout"><span lang="tr">Exe henüz imzasız. SmartScreen uyarırsa: <b>Ek bilgi → Yine de çalıştır</b>.</span><span lang="en">The exe is not signed yet. If SmartScreen warns: <b>More info → Run anyway</b>.</span></div>
+<h3>Linux</h3>
+<pre><code># AppImage
+chmod +x CustomLauncher-x86_64.AppImage && ./CustomLauncher-x86_64.AppImage
+
+# <span lang="tr">veya kaynak koddan (git, Python 3.10+, python3-venv)</span><span lang="en">or from source (git, Python 3.10+, python3-venv)</span>
+curl -fsSL https://raw.githubusercontent.com/Denizsty/custom-launcher/main/install.sh | bash</code></pre>
+<p lang="tr">Kurulum betiği aynı komutla günceller; kaldırmak için <code>bash -s -- --uninstall</code>. AppImage ve exe uygulamanın içinden güncellenir (⬆ düğmesi).</p><p lang="en">The install script updates with the same command; to remove use <code>bash -s -- --uninstall</code>. The AppImage and the exe update from inside the app (⬆ button).</p>
+
+<h2 id="first-run"><span lang="tr">İlk açılış</span><span lang="en">First run</span></h2>
+<p lang="tr">Sihirbaz dili seçer, Windows / Linux disklerinizi algılar ve isterseniz <b>bilgisayarı tamamen tarar</b>: uygulama menüsü, Flatpak, Snap, AppImage, Wine önekleri, bağlı Windows diski, oyun kütüphaneleri, Docker, systemd ve SSH. Bulunanlardan istediklerinizi seçersiniz; aynı adlı Linux ve Windows programları tek kartta birleşir. Sonradan <b>＋ → Bilgisayarı tamamen tara</b> ile tekrar çalıştırabilirsiniz.</p><p lang="en">The wizard picks a language, detects your Windows / Linux disks and, if you want, <b>scans the whole computer</b>: app menu, Flatpak, Snap, AppImage, Wine prefixes, a mounted Windows disk, game libraries, Docker, systemd and SSH. You pick what to keep; Linux and Windows programs with the same name merge into one card. Run it again later with <b>＋ → Scan the whole computer</b>.</p>
+<h2 id="cards"><span lang="tr">Kartlar</span><span lang="en">Cards</span></h2>
+<p lang="tr">Her kart <code>apps.json</code> içinde bir öğedir ve işletim sistemi başına bir <b>profil</b> taşır. Kartı sağ tıklayıp <b>Düzenle</b> ile form üzerinden değiştirebilirsiniz; JSON yazmak gerekmez. <kbd>Ctrl</kbd><kbd>Z</kbd> son 20 değişikliği geri alır ve her kayıttan önce otomatik yedek alınır.</p><p lang="en">Each card is an item in <code>apps.json</code> with one <b>profile</b> per operating system. Right-click a card and choose <b>Edit</b> to change it in a form; no JSON needed. <kbd>Ctrl</kbd><kbd>Z</kbd> undoes the last 20 changes and a backup is made before every save.</p>
+<pre><code>{
+  "id": "factorio",
+  "name": "Factorio",
+  "category": "Oyun",
+  "favorite": true,
+  "profiles": {
+    "linux":   { "type": "executable", "target": "${WIN_C}/Games/factorio.exe", "runner": "proton" },
+    "windows": { "type": "executable", "target": "${WIN_C}/Games/factorio.exe" }
+  }
+}</code></pre>
+<h2 id="types"><span lang="tr">Kart türleri</span><span lang="en">Card types</span></h2>
+
+<table><thead><tr><th>type</th><th><span lang="tr">Ne yapar</span><span lang="en">What it does</span></th><th>target</th></tr></thead><tbody>
+<tr><td><code>executable</code></td><td><span lang="tr">Bir programı çalıştırır</span><span lang="en">Runs a program</span></td><td><span lang="tr">yol veya PATH'teki ad</span><span lang="en">path or name on PATH</span></td></tr>
+<tr><td><code>command</code></td><td><span lang="tr">Kabuk komutu</span><span lang="en">Shell command</span></td><td><code>npm run dev</code></td></tr>
+<tr><td><code>script</code></td><td><span lang="tr">Betik dosyası (.sh, .ps1, .py…)</span><span lang="en">Script file (.sh, .ps1, .py…)</span></td><td><span lang="tr">dosya yolu</span><span lang="en">file path</span></td></tr>
+<tr><td><code>url</code></td><td><span lang="tr">Tarayıcıda / ilgili uygulamada açar</span><span lang="en">Opens in the browser / matching app</span></td><td><code>https://…</code>, <code>steam://…</code></td></tr>
+<tr><td><code>docker</code></td><td><span lang="tr">Kapsayıcıyı başlatır, çıktısını gösterir; durdurunca <code>docker stop</code></span><span lang="en">Starts a container and shows its output; stopping runs <code>docker stop</code></span></td><td><span lang="tr">kapsayıcı adı</span><span lang="en">container name</span></td></tr>
+<tr><td><code>compose</code></td><td><span lang="tr"><code>docker compose up</code>; durdurunca <code>down</code></span><span lang="en"><code>docker compose up</code>; stopping runs <code>down</code></span></td><td><span lang="tr">compose dosyası</span><span lang="en">compose file</span></td></tr>
+<tr><td><code>systemd</code></td><td><span lang="tr">Servisi başlatır ve günlüğünü izler (Linux). <code>scope: system</code> yönetici izni ister</span><span lang="en">Starts a service and follows its journal (Linux). <code>scope: system</code> asks for admin rights</span></td><td><code>syncthing.service</code></td></tr>
+<tr><td><code>ssh</code></td><td><span lang="tr">Terminalde SSH oturumu</span><span lang="en">SSH session in a terminal</span></td><td><code>user@host</code></td></tr>
+</tbody></table>
+<p lang="tr">Sık kullanılan profil alanları:</p><p lang="en">Common profile fields:</p>
+<table><tbody>
+<tr><td><code>args</code>, <code>working_dir</code>, <code>env</code>, <code>env_file</code></td><td><span lang="tr">Argümanlar, çalışma klasörü, ortam değişkenleri</span><span lang="en">Arguments, working folder, environment variables</span></td></tr>
+<tr><td><code>pre_commands</code>, <code>post_commands</code></td><td><span lang="tr">Öncesinde / sonrasında çalışan komutlar; öncekiler başarısız olursa başlatma iptal edilir</span><span lang="en">Commands before / after; a failing pre-command cancels the launch</span></td></tr>
+<tr><td><code>terminal</code></td><td><span lang="tr">Terminal penceresinde aç</span><span lang="en">Open in a terminal window</span></td></tr>
+<tr><td><code>stop_command</code></td><td><span lang="tr">Durdururken süreci öldürmek yerine bu komutu çalıştır</span><span lang="en">Run this command instead of killing the process on stop</span></td></tr>
+<tr><td><code>interactive</code></td><td><span lang="tr">Konsoldan komut gönderilebilir (sunucular için)</span><span lang="en">Lets you type commands in the console (for servers)</span></td></tr>
+<tr><td><code>run_as_admin</code>, <code>gpu</code>, <code>priority</code></td><td><span lang="tr">Yönetici olarak, harici/dahili GPU ile, işlemci önceliğiyle çalıştır</span><span lang="en">Run as admin, on the discrete/integrated GPU, with a CPU priority</span></td></tr>
+<tr><td><code>require_mount</code>, <code>check_path</code></td><td><span lang="tr">Disk bağlı değilse veya yol yoksa uyar</span><span lang="en">Warn if a disk is not mounted or a path is missing</span></td></tr>
+</tbody></table>
+<h2 id="dualboot"><span lang="tr">Dual-boot</span><span lang="en">Dual-boot</span></h2>
+<p lang="tr"><code>settings.json</code> içindeki <b>sürücüler</b> her diske bir takma ad verir. <code>${WIN_C}/Games/x.exe</code> Windows'ta <code>C:/Games/x.exe</code>, Linux'ta diskin bağlandığı yere çözülür. Diskler UUID / Windows seri numarasıyla eşleştirilir, bağlı değilse tek tıkla bağlanır. <b>⏻</b> düğmesi diğer işletim sistemine yeniden başlatır (yalnızca bir sonraki açılış değişir).</p><p lang="en"><b>Drives</b> in <code>settings.json</code> give each disk an alias. <code>${WIN_C}/Games/x.exe</code> resolves to <code>C:/Games/x.exe</code> on Windows and to the mount point on Linux. Disks are matched by UUID / Windows serial number and mounted in one click if needed. The <b>⏻</b> button restarts into the other OS (only the next boot changes).</p>
+<pre><code>"drives": {
+  "WIN_C": { "label": "Windows", "windows": "C:", "linux": "/run/media/user/Windows", "uuid": "…" }
+}</code></pre>
+<h2 id="games"><span lang="tr">Linux'ta oyunlar</span><span lang="en">Games on Linux</span></h2>
+<p lang="tr">Windows programları için profilde <code>"runner": "wine" | "proton" | "umu"</code>, isteğe bağlı <code>wine_prefix</code> / <code>proton_path</code>. <code>wrappers</code> ile <code>gamemoderun</code>, <code>mangohud</code>, <code>gamescope</code> eklenir. Steam, Epic, GOG, Ubisoft, EA, Battle.net, Heroic ve Lutris oyunları içe aktarılır; Steam oyunlarında ProtonDB puanı görünür, <b>Kapak indir</b> SteamGridDB kullanır (kendi API anahtarınızla).</p><p lang="en">For Windows programs set <code>"runner": "wine" | "proton" | "umu"</code> on the profile, with an optional <code>wine_prefix</code> / <code>proton_path</code>. <code>wrappers</code> adds <code>gamemoderun</code>, <code>mangohud</code>, <code>gamescope</code>. Steam, Epic, GOG, Ubisoft, EA, Battle.net, Heroic and Lutris games are imported; Steam games show their ProtonDB rating, and <b>Get cover</b> uses SteamGridDB (with your own API key).</p>
+<h2 id="rules"><span lang="tr">Kurallar ve modlar</span><span lang="en">Rules and modes</span></h2>
+
+<table><tbody>
+<tr><td><code>requires</code></td><td><span lang="tr">Önce bu kartları başlat (sağlık denetimi geçene kadar bekler)</span><span lang="en">Start these cards first (waits until their health check passes)</span></td></tr>
+<tr><td><code>close_before</code></td><td><span lang="tr">Başlatmadan önce bunları kapat</span><span lang="en">Close these before starting</span></td></tr>
+<tr><td><code>requires_network</code></td><td><span lang="tr">İnternet yoksa uyar</span><span lang="en">Warn when offline</span></td></tr>
+<tr><td><code>daily_limit_minutes</code></td><td><span lang="tr">Günlük süre sınırı</span><span lang="en">Daily time limit</span></td></tr>
+<tr><td><code>schedule</code></td><td><span lang="tr">Saatli başlat/durdur: <code>{{"time": "08:30", "days": [0,1,2,3,4], "action": "start"}}</code></span><span lang="en">Timed start/stop: <code>{{"time": "08:30", "days": [0,1,2,3,4], "action": "start"}}</code></span></td></tr>
+<tr><td><code>saves</code></td><td><span lang="tr">Oyun kaydı klasörleri; çıkışta otomatik yedeklenebilir</span><span lang="en">Save folders; can be backed up automatically on exit</span></td></tr>
+</tbody></table>
+<p lang="tr"><b>Modlar</b> (gruplar) birden çok kartı sırayla başlatır ve durdurur, ör. "Oyun modu": Discord → Steam → MangoHud ayarı.</p><p lang="en"><b>Modes</b> (groups) start and stop several cards in order, e.g. "Gaming mode": Discord → Steam → a MangoHud preset.</p>
+<h2 id="servers"><span lang="tr">Sunucular</span><span lang="en">Servers</span></h2>
+<p lang="tr">Kartlarda canlı CPU/RAM görünür. <code>health</code> ile HTTP (<code>url</code>) veya TCP (<code>host</code> + <code>port</code>) denetimi tanımlayın; <code>restart: true</code> yanıt vermeyen sunucuyu yeniden başlatır, <code>restart_on_crash</code> çöken süreci. Log paneli (<kbd>Ctrl</kbd><kbd>L</kbd>) arama, ANSI renkleri ve dışa aktarma destekler.</p><p lang="en">Cards show live CPU/RAM. Add an HTTP (<code>url</code>) or TCP (<code>host</code> + <code>port</code>) check with <code>health</code>; <code>restart: true</code> restarts a server that stops responding, <code>restart_on_crash</code> a process that crashes. The log panel (<kbd>Ctrl</kbd><kbd>L</kbd>) has search, ANSI colors and export.</p>
+<h2 id="bigscreen"><span lang="tr">Büyük ekran ve oyun kolu</span><span lang="en">Big screen and gamepad</span></h2>
+
+<p lang="tr"><kbd>F11</kbd>, tepsi menüsü, <b>＋ → Büyük ekran modu</b> veya <code>custom-launcher --bigscreen</code> ile açılır. Launcher öndeyken kolda <b>Start</b> da açar.</p><p lang="en">Open it with <kbd>F11</kbd>, the tray menu, <b>＋ → Big screen mode</b> or <code>custom-launcher --bigscreen</code>. <b>Start</b> on the gamepad also opens it while the launcher is in front.</p>
+<table><thead><tr><th><span lang="tr">Kol</span><span lang="en">Gamepad</span></th><th><span lang="tr">Klavye</span><span lang="en">Keyboard</span></th><th><span lang="tr">Eylem</span><span lang="en">Action</span></th></tr></thead><tbody>
+<tr><td><span lang="tr">Sol çubuk / D-pad</span><span lang="en">Left stick / D-pad</span></td><td><kbd>←↑↓→</kbd></td><td><span lang="tr">Gezin</span><span lang="en">Move</span></td></tr>
+<tr><td>Ⓐ</td><td><kbd>Enter</kbd></td><td><span lang="tr">Başlat (çalışıyorsa öne getir)</span><span lang="en">Launch (bring to front if running)</span></td></tr>
+<tr><td>Ⓧ</td><td><kbd>Del</kbd></td><td><span lang="tr">Durdur</span><span lang="en">Stop</span></td></tr>
+<tr><td>Ⓨ</td><td><kbd>F</kbd></td><td><span lang="tr">Favori</span><span lang="en">Favorite</span></td></tr>
+<tr><td>LB / RB</td><td><kbd>Tab</kbd></td><td><span lang="tr">Sekme: Oyunlar, Favoriler, Tümü, Modlar</span><span lang="en">Tab: Games, Favorites, All, Modes</span></td></tr>
+<tr><td>Ⓑ / Start</td><td><kbd>Esc</kbd></td><td><span lang="tr">Çık</span><span lang="en">Exit</span></td></tr>
+</tbody></table>
+<p lang="tr">Linux'ta <code>/dev/input/js*</code>, Windows'ta XInput (Xbox uyumlu kollar) kullanılır; ek paket gerekmez. Ayarlar → Genel'den kapatılabilir.</p><p lang="en">Uses <code>/dev/input/js*</code> on Linux and XInput (Xbox-compatible pads) on Windows; no extra packages. Can be turned off in Settings → General.</p>
+<h2 id="discord"><span lang="tr">Discord "Oynuyor" durumu</span><span lang="en">Discord "Playing" status</span></h2>
+<p lang="tr">Ayarlar → Gelişmiş'te açın. <a href="https://discord.com/developers/applications">Discord Developer Portal</a>'da bir uygulama oluşturup <b>Application ID</b>'yi yapıştırın (uygulamanın adı Discord'da görünen ad olur). Yalnızca <b>Oyun</b> kategorisindeki kartlar gösterilir. Bilgi yalnızca bilgisayarınızdaki Discord uygulamasına yerel IPC ile gider.</p><p lang="en">Turn it on in Settings → Advanced. Create an application in the <a href="https://discord.com/developers/applications">Discord Developer Portal</a> and paste its <b>Application ID</b> (the application's name is what Discord shows). Only cards in the <b>Game</b> category are shown. The data only goes to the Discord app on your computer over local IPC.</p>
+<h2 id="templates"><span lang="tr">Şablonlar</span><span lang="en">Templates</span></h2>
+<p lang="tr"><b>＋ → Şablondan ekle</b> hazır bir kartı birkaç alanla doldurur: Python HTTP sunucusu, npm geliştirme sunucusu, Docker kapsayıcısı, Docker Compose, systemd servisi, SSH, Minecraft sunucusu, Jupyter Lab, rsync yedeği, web sitesi. Kendi şablonlarınızı yapılandırma klasöründeki <code>templates/*.json</code> dosyalarına koyabilirsiniz:</p><p lang="en"><b>＋ → Add from template</b> fills in a ready-made card from a few fields: Python HTTP server, npm dev server, Docker container, Docker Compose, systemd service, SSH, Minecraft server, Jupyter Lab, rsync backup, website. Put your own templates in <code>templates/*.json</code> in the configuration folder:</p>
+<pre><code>{
+  "name": {"tr": "Hugo sitesi", "en": "Hugo site"},
+  "params": [{"key": "folder", "label": {"tr": "Klasör", "en": "Folder"}, "default": "~/site"}],
+  "item": {
+    "id": "hugo", "name": "Hugo", "category": "Proje",
+    "profiles": {"linux": {"type": "command", "target": "hugo server", "working_dir": "{{folder}}"}}
+  }
+}</code></pre>
+<h2 id="plugins"><span lang="tr">Eklentiler</span><span lang="en">Plugins</span></h2>
+
+<p lang="tr">Yapılandırma klasöründeki <code>plugins/*.py</code> dosyaları, Ayarlar → Gelişmiş → <b>Eklentileri yükle</b> açıksa açılışta yüklenir. Klasörde bir örnek (<code>ornek_eklenti.py.example</code>) hazır gelir.</p><p lang="en"><code>plugins/*.py</code> files in the configuration folder are loaded at startup when Settings → Advanced → <b>Load plugins</b> is on. An example (<code>ornek_eklenti.py.example</code>) is created in the folder.</p>
+<div class="callout"><span lang="tr">Eklentiler launcher ile aynı izinlerle çalışan Python kodudur. Yalnızca güvendiğiniz dosyaları koyun.</span><span lang="en">Plugins are Python code running with the launcher's permissions. Only add files you trust.</span></div>
+<pre><code>def setup(api):
+    api.log("hello")
+    api.on("started", lambda item: api.notify(f"{item.name} started"))
+    api.on("stopped", lambda item, code: api.log(f"{item.name} exited with {code}"))
+    api.add_action("Stop everything", lambda: [api.stop(i.id) for i in api.items() if api.is_running(i.id)])</code></pre>
+<table><tbody>
+<tr><td><code>api.on(event, fn)</code></td><td><span lang="tr"><code>started</code>, <code>stopped</code>, <code>ready</code>, <code>quit</code></span><span lang="en"><code>started</code>, <code>stopped</code>, <code>ready</code>, <code>quit</code></span></td></tr>
+<tr><td><code>api.add_action(label, fn)</code></td><td><span lang="tr">Tepsi menüsüne eylem ekler</span><span lang="en">Adds an action to the tray menu</span></td></tr>
+<tr><td><code>api.items()</code>, <code>launch(id)</code>, <code>stop(id)</code>, <code>is_running(id)</code></td><td><span lang="tr">Kartları okuma ve yönetme</span><span lang="en">Read and control cards</span></td></tr>
+<tr><td><code>api.log(text)</code>, <code>api.notify(text)</code></td><td><span lang="tr">Log paneline yaz, masaüstü bildirimi göster</span><span lang="en">Write to the log panel, show a desktop notification</span></td></tr>
+<tr><td><code>api.data_dir</code></td><td><span lang="tr">Eklentinin kendi dosyaları için klasör</span><span lang="en">A folder for the plugin's own files</span></td></tr>
+</tbody></table>
+<p lang="tr">Bir eklentideki hata diğerlerini ve launcher'ı etkilemez; log paneline yazılır.</p><p lang="en">An error in one plugin does not affect the others or the launcher; it is written to the log panel.</p>
+<h2 id="cli"><span lang="tr">Komut satırı</span><span lang="en">Command line</span></h2>
+
+<table><tbody>
+<tr><td><code>--quick</code></td><td><span lang="tr">Hızlı başlatıcıyı aç (sistem kısayoluna atayın)</span><span lang="en">Open the quick launcher (bind it to a system shortcut)</span></td></tr>
+<tr><td><code>--bigscreen</code></td><td><span lang="tr">Büyük ekran modunda aç</span><span lang="en">Open in big screen mode</span></td></tr>
+<tr><td><code>--minimized</code></td><td><span lang="tr">Sistem tepsisinde başla</span><span lang="en">Start in the system tray</span></td></tr>
+<tr><td><code>--list</code>, <code>--check</code></td><td><span lang="tr">Öğeleri listele, yapılandırmayı ve yolları doğrula</span><span lang="en">List items, validate the configuration and paths</span></td></tr>
+<tr><td><code>--run ID [--yes] [--dry-run]</code></td><td><span lang="tr">Bir öğeyi terminalden çalıştır</span><span lang="en">Run an item from the terminal</span></td></tr>
+<tr><td><code>--reboot-other</code></td><td><span lang="tr">Diğer işletim sistemine yeniden başlat</span><span lang="en">Reboot into the other OS</span></td></tr>
+<tr><td><code>--update</code></td><td><span lang="tr">Yeni sürümü denetle ve kur</span><span lang="en">Check for and install a new version</span></td></tr>
+<tr><td><code>--where</code>, <code>--root DIR</code></td><td><span lang="tr">Yapılandırma klasörünü yazdır / değiştir</span><span lang="en">Print / change the configuration folder</span></td></tr>
+<tr><td><code>--lang tr|en</code>, <code>-v</code></td><td><span lang="tr">Dil, ayrıntılı log</span><span lang="en">Language, verbose log</span></td></tr>
+</tbody></table>
+<h2 id="files"><span lang="tr">Dosyalar</span><span lang="en">Files</span></h2>
+
+<table><tbody>
+<tr><td>Linux</td><td><code>~/.config/custom-launcher/</code></td></tr>
+<tr><td>Windows</td><td><code>%APPDATA%\CustomLauncher\</code></td></tr>
+<tr><td><span lang="tr">Değiştirmek için</span><span lang="en">To change it</span></td><td><span lang="tr"><code>--root</code> veya <code>CUSTOM_LAUNCHER_HOME</code>; iki sistemin ortak diski de olabilir</span><span lang="en"><code>--root</code> or <code>CUSTOM_LAUNCHER_HOME</code>; it can be a disk both systems share</span></td></tr>
+</tbody></table>
+<p lang="tr">İçinde: <code>config/apps.json</code>, <code>config/settings.json</code>, <code>data/</code> (loglar, kullanım geçmişi, yedekler), <code>plugins/</code>, <code>templates/</code>. JSON dosyaları dışarıdan düzenlenince launcher otomatik yeniden yükler; hatalıysa satır ve sütunla gösterir.</p><p lang="en">Inside: <code>config/apps.json</code>, <code>config/settings.json</code>, <code>data/</code> (logs, usage history, backups), <code>plugins/</code>, <code>templates/</code>. When the JSON files are edited outside the app the launcher reloads them; errors are shown with line and column.</p>
+<h2 id="privacy"><span lang="tr">Gizlilik</span><span lang="en">Privacy</span></h2>
+<p lang="tr">Telemetri yoktur. İnternete yalnızca güncelleme denetimi (GitHub, 6 saatte bir, kapatılabilir), ProtonDB rozetleri (kapatılabilir), istediğinizde SteamGridDB ve sizin tanımladığınız sağlık denetimleri için bağlanır. Ayrıntılar: <a href="https://github.com/Denizsty/custom-launcher/blob/main/CODE_SIGNING_POLICY.md#privacy-policy--gizlilik">gizlilik politikası</a>.</p><p lang="en">There is no telemetry. It only goes online for the update check (GitHub, every 6 hours, can be turned off), ProtonDB badges (can be turned off), SteamGridDB when you ask, and health checks you set up. Details: <a href="https://github.com/Denizsty/custom-launcher/blob/main/CODE_SIGNING_POLICY.md#privacy-policy--gizlilik">privacy policy</a>.</p>
+<h2 id="faq"><span lang="tr">Sık sorulan sorular</span><span lang="en">Frequently asked questions</span></h2>
+<h3><span lang="tr">Kart "Bulunamadı" diyor.</span><span lang="en">A card says "Missing".</span></h3>
+<p lang="tr">Yol yanlış veya disk bağlı değil. <code>custom-launcher --check</code> her kartın durumunu ve nedenini listeler.</p><p lang="en">The path is wrong or the disk is not mounted. <code>custom-launcher --check</code> lists every card's status and the reason.</p>
+<h3><span lang="tr">Windows diski Linux'ta salt okunur.</span><span lang="en">The Windows disk is read-only on Linux.</span></h3>
+<p lang="tr">Windows Hızlı Başlatma (veya hazırda bekletme) diski kilitliyor. Windows'ta launcher'ı açıp ⚙ menüsündeki <b>Windows Hızlı Başlatma'yı kapat</b> seçeneğini kullanın.</p><p lang="en">Windows Fast Startup (or hibernation) is locking the disk. Open the launcher on Windows and use <b>Turn off Windows Fast Startup</b> in the ⚙ menu.</p>
+<h3><span lang="tr">Oyun kolu algılanmıyor.</span><span lang="en">The gamepad is not detected.</span></h3>
+<p lang="tr">Linux'ta kullanıcınızın <code>/dev/input/js0</code> okuma izni olmalı (çoğu dağıtımda <code>input</code> grubu). Windows'ta yalnızca XInput (Xbox uyumlu) kollar desteklenir.</p><p lang="en">On Linux your user needs read access to <code>/dev/input/js0</code> (the <code>input</code> group on most distros). On Windows only XInput (Xbox-compatible) pads are supported.</p>
+<h3><span lang="tr">Flatpak sürümünde bazı özellikler yok.</span><span lang="en">Some features are missing in the Flatpak.</span></h3>
+<p lang="tr">Korumalı alan ana sistemdeki süreçleri göremez; launcher dışında açılmış uygulamaları algılama çalışmaz. Programlar <code>flatpak-spawn --host</code> ile başlatılır.</p><p lang="en">The sandbox cannot see host processes, so detecting apps opened outside the launcher does not work. Programs are started with <code>flatpak-spawn --host</code>.</p>
+
+  </article>
+</div>
+
+<footer>
+  <div class="wrap">
+    <span>© 2026 Custom Launcher · MIT</span>
+    <span>
+      <a href="https://github.com/Denizsty/custom-launcher">GitHub</a> ·
+      <a href="/docs"><span lang="tr">Belgeler</span><span lang="en">Docs</span></a> ·
+      <a href="/changelog"><span lang="tr">Yenilikler</span><span lang="en">What's new</span></a> ·
+      <a href="https://github.com/Denizsty/custom-launcher/releases"><span lang="tr">Sürümler</span><span lang="en">Releases</span></a> ·
+      <a href="https://github.com/Denizsty/custom-launcher/issues"><span lang="tr">Sorun bildir</span><span lang="en">Report an issue</span></a>
+    </span>
+  </div>
+</footer>
+
+<script src="/site.js"></script>
+</body>
+</html>
