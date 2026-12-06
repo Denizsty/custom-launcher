@@ -16,6 +16,17 @@ from launcher.core.platform import PathResolver
 from launcher.core.protondb import ProtonDBCache
 from launcher.core.runner import ProcessRunner, RunnerCallbacks, build_plan, gpu_env, parse_env_file
 
+try:
+    import psutil  # noqa: F401
+    HAS_PSUTIL = True
+except ImportError:
+    HAS_PSUTIL = False
+try:
+    import PySide6  # noqa: F401
+    HAS_QT = True
+except ImportError:
+    HAS_QT = False
+
 
 def plan_for(profile: dict, os_name: str = "linux"):
     it = AppItem.from_dict({"id": "x", "name": "X", "category": "Araç", "profiles": {os_name: profile}})
@@ -80,6 +91,7 @@ class ConsoleTests(unittest.TestCase):
         self.assertFalse(runner.send_input("x", "kapalı"))
 
 
+@unittest.skipUnless(HAS_QT, "PySide6 gerekli")
 class ThemeTests(unittest.TestCase):
     def test_accent_and_font_scale(self):
         from launcher.ui.theme import customize_qss
@@ -93,6 +105,7 @@ class ThemeTests(unittest.TestCase):
 
 
 class SystemTests(unittest.TestCase):
+    @unittest.skipUnless(HAS_PSUTIL, "psutil gerekli")
     def test_find_external_detects_process_by_exe(self):
         proc = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(5)"])
         try:
