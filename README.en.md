@@ -26,6 +26,10 @@ Each item has separate `linux` / `windows` profiles, and the active OS is detect
 - Scans **Epic, GOG, Ubisoft, EA, Battle.net** games (Epic is also found on a Windows disk mounted in Linux).
 - **Settings window**, **first-run wizard**, **drive detection** (the same disk is matched across both OSes by UUID/serial).
 - **Keyboard navigation**, **fuzzy search** (`steem` → Steam, `vsc` → VS Code), **multi-select + bulk actions**, **Ctrl+Z undo**, desktop notifications, log search with ANSI colors, low-disk warning.
+- **Launch rules:** start-first dependencies (waits until healthy), close-first, internet check, daily time limit; run as administrator, GPU choice (PRIME / Windows Graphics settings), CPU priority, `.env` files.
+- **Server console:** send commands to interactive items from the log panel; log export.
+- **Detects apps opened outside the launcher**, **ProtonDB badges** (Steam games on Linux), dual-boot **clock fix**, **start in the tray at login**.
+- **Appearance:** accent color (7 choices), card and font size, cover preview, saved filters, 🔔 notification history.
 
 ---
 

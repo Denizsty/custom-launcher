@@ -255,3 +255,144 @@ def explain_fast_startup_failure(rc: int) -> LauncherError:
     if rc == 1223:
         return LauncherError(_("Yönetici izni verilmedi", "Administrator permission was not granted"), "", code="uac")
     return LauncherError(_("Hızlı Başlatma kapatılamadı", "Could not turn off Fast Startup"), f"powercfg exit {rc}")
+
+
+# --------------------------------------------------------------------------- #
+# Launcher dışında açılmış uygulamalar (#33)
+# --------------------------------------------------------------------------- #
+def find_external(targets: dict[str, str], skip_pids: set[int]) -> dict[str, int]:
+    """targets: {öğe kimliği: hedef exe yolu}. Bu exe'lerden çalışan süreçleri bulur → {öğe: pid}."""
+    try:
+        import psutil
+    except ImportError:
+        return {}
+    wanted: dict[str, str] = {}
+    for item_id, path in targets.items():
+        try:
+            wanted[os.path.normcase(os.path.realpath(path))] = item_id
+        except OSError:
+            continue
+    found: dict[str, int] = {}
+    for proc in psutil.process_iter(["pid", "exe"]):
+        exe = proc.info.get("exe")
+        if not exe or proc.info["pid"] in skip_pids:
+            continue
+        item_id = wanted.get(os.path.normcase(os.path.realpath(exe)))
+        if item_id and item_id not in found:
+            found[item_id] = proc.info["pid"]
+    return found
+
+
+# --------------------------------------------------------------------------- #
+# İnternet bağlantısı (#29)
+# --------------------------------------------------------------------------- #
+def internet_available(timeout: float = 2.0) -> bool:
+    """Genel DNS sunucularına TCP bağlantısı dener (veri gönderilmez)."""
+    import socket
+
+    for host in (("1.1.1.1", 443), ("8.8.8.8", 443), ("9.9.9.9", 443)):
+        try:
+            with socket.create_connection(host, timeout=timeout):
+                return True
+        except OSError:
+            continue
+    return False
+
+
+# --------------------------------------------------------------------------- #
+# İki işletim sistemi arasındaki saat farkı (#45)
+# --------------------------------------------------------------------------- #
+def clock_status() -> tuple[str, bool | None]:
+    """(açıklama anahtarı, sorun var mı). Linux: LocalRTC; Windows: RealTimeIsUniversal."""
+    if sys.platform.startswith("win"):
+        try:
+            import winreg  # type: ignore[import-not-found]
+
+            with winreg.OpenKey(winreg.HKEY_LOCAL_MACHINE,
+                                r"SYSTEM\CurrentControlSet\Control\TimeZoneInformation") as key:
+                utc = bool(winreg.QueryValueEx(key, "RealTimeIsUniversal")[0])
+        except OSError:
+            utc = False
+        return ("windows_utc" if utc else "windows_local"), (not utc)
+    if not shutil.which("timedatectl"):
+        return "unknown", None
+    try:
+        cp = subprocess.run(["timedatectl", "show", "-p", "LocalRTC", "--value"], capture_output=True, text=True, timeout=5)
+    except (OSError, subprocess.SubprocessError):
+        return "unknown", None
+    local = cp.stdout.strip() == "yes"
+    return ("linux_local" if local else "linux_utc"), local
+
+
+def clock_fix_command() -> list[str]:
+    """Saat farkını düzeltir: Linux'ta RTC'yi UTC yapar, Windows'ta Windows'u UTC okumaya ayarlar."""
+    if sys.platform.startswith("win"):
+        reg = ('add "HKLM\\SYSTEM\\CurrentControlSet\\Control\\TimeZoneInformation" '
+               '/v RealTimeIsUniversal /t REG_DWORD /d 1 /f')
+        return ["powershell", "-NoProfile", "-Command",
+                f"try {{ $p = Start-Process reg -ArgumentList '{reg}' -Verb RunAs -Wait -PassThru; exit $p.ExitCode }} "
+                "catch { exit 1223 }"]
+    return ["pkexec", "timedatectl", "set-local-rtc", "0"]
+
+
+# --------------------------------------------------------------------------- #
+# Oturum açılınca başlat (#57, #58)
+# --------------------------------------------------------------------------- #
+def _launch_command() -> list[str]:
+    if getattr(sys, "frozen", False):
+        return [sys.executable]
+    wrapper = Path.home() / ".local" / "bin" / "custom-launcher"
+    if wrapper.exists():
+        return [str(wrapper)]
+    from ..paths import APP_DIR
+
+    exe = sys.executable
+    if sys.platform.startswith("win"):
+        pyw = Path(exe).with_name("pythonw.exe")
+        exe = str(pyw) if pyw.exists() else exe
+    return [exe, str(APP_DIR / "launcher.py")]
+
+
+def _autostart_desktop() -> Path:
+    base = Path(os.environ.get("XDG_CONFIG_HOME") or Path.home() / ".config")
+    return base / "autostart" / "custom-launcher.desktop"
+
+
+def autostart_enabled() -> bool:
+    if sys.platform.startswith("win"):
+        try:
+            import winreg  # type: ignore[import-not-found]
+
+            with winreg.OpenKey(winreg.HKEY_CURRENT_USER, r"Software\Microsoft\Windows\CurrentVersion\Run") as key:
+                winreg.QueryValueEx(key, "CustomLauncher")
+                return True
+        except OSError:
+            return False
+    return _autostart_desktop().exists()
+
+
+def set_autostart(enabled: bool) -> None:
+    """Oturum açılınca launcher'ı sistem tepsisinde (--minimized) başlatır / bunu kapatır."""
+    cmd = [*_launch_command(), "--minimized"]
+    if sys.platform.startswith("win"):
+        import winreg  # type: ignore[import-not-found]
+
+        with winreg.OpenKey(winreg.HKEY_CURRENT_USER, r"Software\Microsoft\Windows\CurrentVersion\Run",
+                            0, winreg.KEY_SET_VALUE) as key:
+            if enabled:
+                winreg.SetValueEx(key, "CustomLauncher", 0, winreg.REG_SZ, subprocess.list2cmdline(cmd))
+            else:
+                try:
+                    winreg.DeleteValue(key, "CustomLauncher")
+                except OSError:
+                    pass
+        return
+    path = _autostart_desktop()
+    if not enabled:
+        path.unlink(missing_ok=True)
+        return
+    import shlex
+
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text("[Desktop Entry]\nType=Application\nName=Custom Launcher\n"
+                    f"Exec={shlex.join(cmd)}\nX-GNOME-Autostart-enabled=true\nTerminal=false\n", encoding="utf-8")

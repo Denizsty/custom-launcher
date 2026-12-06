@@ -26,6 +26,10 @@ Her öğe için ayrı `linux` / `windows` profili tanımlanır; açılışta akt
 - **Epic, GOG, Ubisoft, EA, Battle.net** oyunlarını tarama (Epic, Linux'tan bağlı Windows diskinden de bulunur).
 - **Ayarlar penceresi**, **ilk açılış sihirbazı**, **sürücü algılama** (aynı disk iki OS'te UUID/seri numarasıyla eşleşir).
 - **Klavyeyle gezinme**, **bulanık arama** (`steem` → Steam, `vsc` → VS Code), **çoklu seçim + toplu işlem**, **Ctrl+Z geri al**, masaüstü bildirimleri, log'da arama ve ANSI renkleri, disk doluluk uyarısı.
+- **Başlatma kuralları:** önce başlat (bağımlılık, sağlıklı olana kadar bekler), önce kapat, internet kontrolü, günlük süre sınırı; yönetici olarak çalıştırma, GPU seçimi (PRIME / Windows Grafik ayarları), işlemci önceliği, `.env` dosyası.
+- **Sunucu konsolu:** etkileşimli öğelere log panelinden komut gönderme; log dışa aktarma.
+- **Launcher dışında açılmış uygulamaları algılama**, **ProtonDB rozeti** (Linux'ta Steam oyunları), iki OS arası **saat farkı düzeltmesi**, **oturum açılınca tepside başlatma**.
+- **Görünüm:** vurgu rengi (7 renk), kart ve yazı boyutu, kapak önizleme, kayıtlı filtreler, 🔔 bildirim geçmişi.
 
 ---
 

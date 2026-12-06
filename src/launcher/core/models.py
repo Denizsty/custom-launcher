@@ -87,6 +87,11 @@ class Profile:
     wine_prefix: str | None = None         # WINEPREFIX / Proton compatdata klasörü
     proton_path: str | None = None         # Proton klasörü (içinde "proton" betiği olan)
     wrappers: list[str] = field(default_factory=list)  # ["gamemoderun", "mangohud", "gamescope -f --"]
+    env_file: str | None = None            # .env dosyası (KEY=değer satırları)
+    gpu: str | None = None                 # "discrete" | "integrated" (hibrit grafikte)
+    priority: str | None = None            # "low" | "below" | "above" | "high"
+    run_as_admin: bool = False             # Linux: pkexec, Windows: UAC
+    interactive: bool = False              # stdin açık: log panelinden komut gönderilebilir (sunucu konsolu)
 
     @classmethod
     def from_dict(cls, data: dict[str, Any]) -> "Profile":
@@ -108,6 +113,11 @@ class Profile:
             wine_prefix=data.get("wine_prefix") or None,
             proton_path=data.get("proton_path") or None,
             wrappers=list(data.get("wrappers") or []),
+            env_file=data.get("env_file") or None,
+            gpu=data.get("gpu") or None,
+            priority=data.get("priority") or None,
+            run_as_admin=bool(data.get("run_as_admin", False)),
+            interactive=bool(data.get("interactive", False)),
         )
 
 
@@ -127,6 +137,10 @@ class AppItem:
     schedule: list[dict[str, Any]] = field(default_factory=list)  # [{"time": "08:30", "days": [0..6], "action": "start"}]
     saves: list[str] = field(default_factory=list)                # oyun kayıt klasörleri (yer tutuculu)
     backup_saves_on_exit: bool = False
+    requires: list[str] = field(default_factory=list)       # önce başlatılacak öğeler
+    close_before: list[str] = field(default_factory=list)   # başlatmadan önce durdurulacak öğeler
+    requires_network: bool = False
+    daily_limit_minutes: int = 0                            # 0 = sınırsız
     profiles: dict[str, Profile] = field(default_factory=dict)
 
     @classmethod
@@ -144,6 +158,10 @@ class AppItem:
             schedule=list(data.get("schedule") or []),
             saves=list(data.get("saves") or []),
             backup_saves_on_exit=bool(data.get("backup_saves_on_exit", False)),
+            requires=list(data.get("requires") or []),
+            close_before=list(data.get("close_before") or []),
+            requires_network=bool(data.get("requires_network", False)),
+            daily_limit_minutes=int(data.get("daily_limit_minutes") or 0),
             profiles={
                 os_name: Profile.from_dict(p)
                 for os_name, p in (data.get("profiles") or {}).items()
@@ -221,6 +239,12 @@ class Settings:
     steamgriddb_api_key: str = ""  # kapak indirmek için (steamgriddb.com → Preferences → API)
     setup_done: bool = True        # ilk açılış sihirbazı tamamlandı mı
     disk_warn_percent: int = 10    # boş alan bu yüzdenin altına düşünce uyar
+    card_scale: float = 1.0        # kart boyutu çarpanı (0.8 – 1.4)
+    font_scale: float = 1.0        # yazı boyutu çarpanı (0.85 – 1.4)
+    accent: str = "purple"         # vurgu rengi: purple | blue | green | orange | pink | red | teal
+    saved_filters: list[dict[str, Any]] = field(default_factory=list)
+    detect_external: bool = True   # launcher dışında açılmış uygulamaları algıla
+    protondb: bool = True          # Linux'ta Steam oyunları için ProtonDB rozeti
 
     @classmethod
     def from_dict(cls, data: dict[str, Any]) -> "Settings":
@@ -263,4 +287,10 @@ class Settings:
             steamgriddb_api_key=data.get("steamgriddb_api_key", "") or "",
             setup_done=bool(data.get("setup_done", defaults.setup_done)),
             disk_warn_percent=int(data.get("disk_warn_percent", defaults.disk_warn_percent)),
+            card_scale=float(data.get("card_scale", defaults.card_scale)),
+            font_scale=float(data.get("font_scale", defaults.font_scale)),
+            accent=data.get("accent", defaults.accent) or "purple",
+            saved_filters=list(data.get("saved_filters") or []),
+            detect_external=bool(data.get("detect_external", defaults.detect_external)),
+            protondb=bool(data.get("protondb", defaults.protondb)),
         )

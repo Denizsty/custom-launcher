@@ -214,6 +214,10 @@ class ExtrasMixin:
         """Çift tık / Enter: çalışıyorsa penceresini öne getir, değilse başlat (#32)."""
         if self.ctx.runner.is_running(item_id):
             self.focus_item_window(item_id)
+        elif item_id in getattr(self, "_external", {}):
+            pid = self._external[item_id]
+            if not system.focus_process_window(pid):
+                self.statusBar().showMessage(T.EXT_TIP.format(p=pid), 5000)
         else:
             self.request_start(item_id)
 
@@ -246,6 +250,8 @@ class ExtrasMixin:
     # Bildirimler (#14)
     # ================================================================== #
     def notify(self, title: str, text: str, error: bool = False) -> None:
+        if hasattr(self, "remember_notification"):
+            self.remember_notification(title, text)  # bildirim geçmişi (🔔) — ayar kapalı olsa da tutulur
         if not self.ctx.settings.notifications:
             return
         if self.isActiveWindow() and not error:

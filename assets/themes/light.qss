@@ -350,3 +350,15 @@ QListWidget#QuickList::item:selected { background: rgba(139, 92, 246, 0.25); col
 #LogSearch { padding: 4px 8px; min-width: 160px; }
 #WizardTitle { font-size: 16pt; font-weight: 800; color: #111827; background: transparent; }
 #WizardText { color: #4b5563; background: transparent; }
+
+/* v1.6: dışarıda çalışan, ProtonDB, bildirim zili, konsol */
+#ExternalBadge { border-radius: 9px; padding: 2px 8px; font-size: 8pt; font-weight: 700; background: rgba(96, 165, 250, 0.12); color: #1d4ed8; }
+#ProtonBadge { border-radius: 9px; padding: 2px 8px; font-size: 8pt; font-weight: 800; }
+#ProtonBadge[tier="platinum"] { background: rgba(180, 196, 211, 0.18); color: #e2e8f0; }
+#ProtonBadge[tier="gold"]     { background: rgba(251, 191, 36, 0.16);  color: #b45309; }
+#ProtonBadge[tier="silver"]   { background: rgba(148, 163, 184, 0.16); color: #cbd5e1; }
+#ProtonBadge[tier="bronze"]   { background: rgba(217, 119, 6, 0.16);   color: #c2410c; }
+#ProtonBadge[tier="borked"]   { background: rgba(244, 63, 94, 0.16);   color: #e11d48; }
+#ProtonBadge[tier="native"]   { background: rgba(52, 211, 153, 0.14);  color: #059669; }
+QToolButton#BellButton[unread="true"] { color: #b45309; border-color: #fbbf24; }
+#ConsoleInput { font-family: "Hack", "Consolas", monospace; }

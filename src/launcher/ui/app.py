@@ -45,7 +45,7 @@ def run_gui(root: Path, app_dir: Path, dry_run: bool = False, quick: bool = Fals
 
     early = _early_settings(root)
     theme = early.get("theme", "dark")
-    apply_theme(app, app_dir, theme)
+    apply_theme(app, app_dir, theme, early.get("accent", "purple"), float(early.get("font_scale", 1.0)))
     animate = bool(early.get("animations", True)) and not quick and not minimized
 
     splash = None
@@ -55,8 +55,9 @@ def run_gui(root: Path, app_dir: Path, dry_run: bool = False, quick: bool = Fals
         splash.set_status(T.SPLASH_LOADING)
 
     win = MainWindow(root, dry_run=dry_run, app_dir=app_dir)
-    if win.ctx.settings.theme != theme:
-        apply_theme(app, app_dir, win.ctx.settings.theme)
+    st = win.ctx.settings
+    if st.theme != theme:
+        apply_theme(app, app_dir, st.theme, st.accent, st.font_scale)
     win._instance_server = InstanceServer(win.handle_instance_message, win)
 
     if quick:

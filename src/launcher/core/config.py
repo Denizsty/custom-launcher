@@ -53,6 +53,11 @@ DEFAULT_SETTINGS: dict[str, Any] = {
     "notifications": True,
     "steamgriddb_api_key": "",
     "disk_warn_percent": 10,
+    "card_scale": 1.0,
+    "font_scale": 1.0,
+    "accent": "purple",
+    "detect_external": True,
+    "protondb": True,
 }
 
 # json modülünün hata mesajlarının daha anlaşılır karşılıkları: (Türkçe, İngilizce)

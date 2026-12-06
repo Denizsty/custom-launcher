@@ -148,12 +148,27 @@ class SettingsDialog(QDialog):
         f.addRow(T.VIEW_THEME, self.theme)
         f.addRow(T.VIEW_LAYOUT, self.view)
         f.addRow(T.VIEW_SORT, self.sort)
+        self.accent = combo([(k, getattr(T, f"ACCENT_{k.upper()}")) for k in
+                             ("purple", "blue", "green", "orange", "pink", "red", "teal")], raw.get("accent", "purple"))
+        self.font_scale = combo([("0.9", T.SIZE_SMALL), ("1.0", T.SIZE_NORMAL), ("1.15", T.SIZE_LARGE), ("1.3", T.SIZE_XLARGE)],
+                                f"{float(raw.get('font_scale', 1.0)):g}" if f"{float(raw.get('font_scale', 1.0)):g}" in ("0.9", "1.15", "1.3") else "1.0")
+        self.card_scale = combo([("0.85", T.SIZE_SMALL), ("1.0", T.SIZE_NORMAL), ("1.2", T.SIZE_LARGE)],
+                                f"{float(raw.get('card_scale', 1.0)):g}" if f"{float(raw.get('card_scale', 1.0)):g}" in ("0.85", "1.2") else "1.0")
+        f.addRow(T.VIEW_ACCENT, self.accent)
+        f.addRow(T.SET_FONT_SIZE, self.font_scale)
+        f.addRow(T.VIEW_CARD_SIZE, self.card_scale)
         self.animations = check(T.SET_ANIMATIONS, raw.get("animations", True))
         self.tray = check(T.SET_TRAY, raw.get("minimize_to_tray", True))
         self.notifications = check(T.SET_NOTIFICATIONS, raw.get("notifications", True))
         self.updates = check(T.SET_UPDATES, raw.get("check_updates", True))
         self.hide_unsupported = check(T.SET_HIDE_UNSUPPORTED, raw.get("hide_unsupported", True))
-        for w in (self.animations, self.tray, self.notifications, self.updates, self.hide_unsupported):
+        from ..core.system import autostart_enabled
+
+        self.autostart = check(T.SET_AUTOSTART, autostart_enabled())
+        self.detect_external = check(T.SET_DETECT_EXTERNAL, raw.get("detect_external", True))
+        self.protondb = check(T.SET_PROTONDB, raw.get("protondb", True))
+        for w in (self.animations, self.tray, self.notifications, self.updates, self.hide_unsupported,
+                  self.autostart, self.detect_external, self.protondb):
             f.addRow("", w)
         tabs.addTab(general, T.ED_TAB_GENERAL)
 
@@ -238,6 +253,9 @@ class SettingsDialog(QDialog):
             "animations": self.animations.isChecked(), "minimize_to_tray": self.tray.isChecked(),
             "notifications": self.notifications.isChecked(), "check_updates": self.updates.isChecked(),
             "hide_unsupported": self.hide_unsupported.isChecked(),
+            "accent": self.accent.currentData(), "font_scale": float(self.font_scale.currentData()),
+            "card_scale": float(self.card_scale.currentData()),
+            "detect_external": self.detect_external.isChecked(), "protondb": self.protondb.isChecked(),
             "confirm_dangerous": self.confirm.isChecked(), "dry_run": self.dry_run.isChecked(),
             "command_timeout": self.timeout.value(), "stop_grace_seconds": self.grace.value(),
             "shell_linux": self.shell.text().strip() or "/bin/bash", "editor": self.editor.text().strip(),
@@ -259,6 +277,7 @@ class SettingsDialog(QDialog):
             self.error.show()
             return
         self.language_changed = data.get("language") != self.raw.get("language")
+        self.autostart_wanted = self.autostart.isChecked()
         self.result = data
         self.accept()
 

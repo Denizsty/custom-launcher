@@ -2,10 +2,11 @@
 
 from __future__ import annotations
 
+import os
 from collections.abc import Callable
 from datetime import datetime
 
-from PySide6.QtCore import QMimeData, QPoint, QSize, Qt, Signal
+from PySide6.QtCore import QMimeData, QPoint, QSize, Qt, QUrl, Signal
 from PySide6.QtGui import QContextMenuEvent, QDrag, QDragEnterEvent, QDropEvent, QMouseEvent, QPixmap
 from PySide6.QtWidgets import (
     QApplication,
@@ -157,8 +158,16 @@ class AppCard(QFrame):
         self.usage = QLabel()
         self.usage.setObjectName("CardUsage")
         self.usage.hide()
+        self.external_badge = QLabel()
+        self.external_badge.setObjectName("ExternalBadge")
+        self.external_badge.hide()
+        self.protondb_badge = QLabel()
+        self.protondb_badge.setObjectName("ProtonBadge")
+        self.protondb_badge.hide()
         status_row.addWidget(self.status_badge)
         status_row.addWidget(self.health_badge)
+        status_row.addWidget(self.external_badge)
+        status_row.addWidget(self.protondb_badge)
         status_row.addStretch(1)
         status_row.addWidget(self.usage)
         root.addLayout(status_row)
@@ -197,7 +206,12 @@ class AppCard(QFrame):
         if pix is not None:
             self.icon_label.setText("")
             self.icon_label.setPixmap(pix)
+            # Kapak / resim ikonunda üzerine gelince büyük önizleme (#9)
+            if item.icon and ("/" in item.icon or "\\" in item.icon):
+                url = QUrl.fromLocalFile(os.path.expandvars(os.path.expanduser(item.icon))).toString()
+                self.icon_label.setToolTip(f'<img src="{url}" width="200">')
         else:
+            self.icon_label.setToolTip("")
             self.icon_label.setPixmap(QPixmap())
             emoji = item.icon if item.icon and len(item.icon) <= 3 else None
             self.icon_label.setText(emoji or CATEGORY_ICONS.get(item.category, "•"))
@@ -349,6 +363,26 @@ class AppCard(QFrame):
     def set_usage(self, text: str | None) -> None:
         self.usage.setVisible(bool(text) and self._view != "compact")
         self.usage.setText(text or "")
+
+    def set_external(self, pid: int | None) -> None:
+        """Launcher dışında açılmış bir kopyası çalışıyorsa rozet gösterir (#33)."""
+        self.external_badge.setVisible(pid is not None and not self._running)
+        if pid is not None:
+            self.external_badge.setText(T.EXT_BADGE)
+            self.external_badge.setToolTip(T.EXT_TIP.format(p=pid))
+
+    def set_protondb(self, tier: str | None) -> None:
+        """ProtonDB uyumluluk rozeti (#49)."""
+        if not tier or tier in ("unknown", "pending"):
+            self.protondb_badge.hide()
+            return
+        label = {"platinum": T.PDB_PLATINUM, "gold": T.PDB_GOLD, "silver": T.PDB_SILVER,
+                 "bronze": T.PDB_BRONZE, "borked": T.PDB_BORKED, "native": T.PDB_NATIVE}.get(tier, tier)
+        self.protondb_badge.setText(label)
+        self.protondb_badge.setProperty("tier", tier)
+        self.protondb_badge.setToolTip(T.PDB_TIP)
+        self.protondb_badge.show()
+        self._repolish(self.protondb_badge)
 
     def set_health(self, state: str | None, tooltip: str = "") -> None:
         """state: 'ok' | 'bad' | 'wait' | None"""

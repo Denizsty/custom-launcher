@@ -24,6 +24,8 @@ from PySide6.QtWidgets import (
     QHBoxLayout,
     QLabel,
     QLineEdit,
+    QListWidget,
+    QListWidgetItem,
     QPlainTextEdit,
     QPushButton,
     QScrollArea,
@@ -159,6 +161,22 @@ class ProfileEditor(QWidget):
         form.addRow(T.ED_INTERPRETER, self.interpreter)
         form.addRow(T.ED_TIMEOUT, self.timeout)
         form.addRow("", self.restart_on_crash)
+        self.env_file = _PathField(convert)
+        self.env_file.edit.setPlaceholderText(".env")
+        self.gpu = QComboBox()
+        for value, label in ((None, T.ED_GPU_DEFAULT), ("discrete", T.ED_GPU_DISCRETE), ("integrated", T.ED_GPU_INTEGRATED)):
+            self.gpu.addItem(label, value)
+        self.priority = QComboBox()
+        for value, label in ((None, T.ED_PRIO_NORMAL), ("low", T.ED_PRIO_LOW), ("below", T.ED_PRIO_BELOW),
+                             ("above", T.ED_PRIO_ABOVE), ("high", T.ED_PRIO_HIGH)):
+            self.priority.addItem(label, value)
+        self.run_as_admin = QCheckBox(T.ED_ADMIN)
+        self.interactive = QCheckBox(T.ED_INTERACTIVE)
+        form.addRow(T.ED_ENV_FILE, self.env_file)
+        form.addRow(T.ED_GPU, self.gpu)
+        form.addRow(T.ED_PRIORITY, self.priority)
+        form.addRow("", self.run_as_admin)
+        form.addRow("", self.interactive)
         health_title = QLabel(T.ED_HEALTH_TITLE)
         health_title.setObjectName("FormSection")
         form.addRow(health_title)
@@ -216,6 +234,11 @@ class ProfileEditor(QWidget):
         self.interpreter.setText(raw.get("interpreter") or "")
         self.timeout.setValue(float(raw.get("timeout") or 0))
         self.restart_on_crash.setChecked(bool(raw.get("restart_on_crash")))
+        self.env_file.setText(raw.get("env_file") or "")
+        self.gpu.setCurrentIndex(max(self.gpu.findData(raw.get("gpu")), 0))
+        self.priority.setCurrentIndex(max(self.priority.findData(raw.get("priority")), 0))
+        self.run_as_admin.setChecked(bool(raw.get("run_as_admin")))
+        self.interactive.setChecked(bool(raw.get("interactive")))
         health = raw.get("health") or {}
         self.health_port.setValue(int(health.get("port") or 0))
         self.health_url.setText(health.get("url") or "")
@@ -269,6 +292,11 @@ class ProfileEditor(QWidget):
         put("interpreter", self.interpreter.text().strip())
         put("timeout", self.timeout.value() or None)
         put("restart_on_crash", self.restart_on_crash.isChecked())
+        put("env_file", self.env_file.text())
+        put("gpu", self.gpu.currentData())
+        put("priority", self.priority.currentData())
+        put("run_as_admin", self.run_as_admin.isChecked())
+        put("interactive", self.interactive.isChecked())
         health = dict(raw.get("health") or {})
         for key, value in (("port", self.health_port.value() or None), ("url", self.health_url.text().strip() or None),
                            ("restart", self.health_restart.isChecked() or None)):
@@ -303,7 +331,7 @@ class ItemEditorDialog(QDialog):
     """Yeni öğe ekleme / mevcut öğeyi düzenleme penceresi. Sonuç: self.result_raw."""
 
     def __init__(self, parent: QWidget, raw: dict[str, Any] | None, drives: dict[str, DriveSpec],
-                 os_name: str, title: str):
+                 os_name: str, title: str, all_items: list | None = None):
         super().__init__(parent)
         self.setWindowTitle(title)
         self.resize(720, 680)
@@ -359,6 +387,7 @@ class ItemEditorDialog(QDialog):
         tabs.addTab(general, T.ED_TAB_GENERAL)
 
         tabs.addTab(self._build_schedule_tab(convert), T.ED_TAB_SCHEDULE)
+        tabs.addTab(self._build_rules_tab(all_items or []), T.ED_TAB_RULES)
 
         profiles = self.original.get("profiles") or {}
         self.profile_editors: dict[str, ProfileEditor] = {}
@@ -389,6 +418,59 @@ class ItemEditorDialog(QDialog):
         self.name.textEdited.connect(self._auto_id)
         self.item_id.textEdited.connect(lambda _t: setattr(self, "_id_touched", True))
         self.name.setFocus()
+
+    def _build_rules_tab(self, all_items: list) -> QWidget:
+        """Bağımlılıklar (#30), önce kapat (#26), internet (#29), günlük süre sınırı (#28)."""
+        w = QWidget()
+        lay = QVBoxLayout(w)
+        own_id = self.original.get("id")
+
+        def checklist(selected: list[str]) -> QListWidget:
+            lst = QListWidget()
+            for it in all_items:
+                if it.id == own_id:
+                    continue
+                row = QListWidgetItem(it.name)
+                row.setData(Qt.ItemDataRole.UserRole, it.id)
+                row.setFlags(row.flags() | Qt.ItemFlag.ItemIsUserCheckable)
+                row.setCheckState(Qt.CheckState.Checked if it.id in selected else Qt.CheckState.Unchecked)
+                lst.addItem(row)
+            return lst
+
+        lists = QHBoxLayout()
+        left, right = QVBoxLayout(), QVBoxLayout()
+        for box, title, hint in ((left, T.ED_REQUIRES, T.ED_REQUIRES_HINT), (right, T.ED_CLOSE_BEFORE, T.ED_CLOSE_BEFORE_HINT)):
+            lbl = QLabel(title)
+            lbl.setObjectName("FormSection")
+            h = QLabel(hint)
+            h.setObjectName("CardMeta")
+            h.setWordWrap(True)
+            box.addWidget(lbl)
+            box.addWidget(h)
+        self.requires_list = checklist(list(self.original.get("requires") or []))
+        self.close_list = checklist(list(self.original.get("close_before") or []))
+        left.addWidget(self.requires_list)
+        right.addWidget(self.close_list)
+        lists.addLayout(left)
+        lists.addLayout(right)
+        lay.addLayout(lists, 1)
+        form = QFormLayout()
+        self.requires_network = QCheckBox(T.ED_REQUIRES_NETWORK)
+        self.requires_network.setChecked(bool(self.original.get("requires_network")))
+        self.daily_limit = QSpinBox()
+        self.daily_limit.setRange(0, 24 * 60)
+        self.daily_limit.setSuffix(T.ED_MINUTES_SUFFIX)
+        self.daily_limit.setSpecialValueText(T.ED_UNLIMITED)
+        self.daily_limit.setValue(int(self.original.get("daily_limit_minutes") or 0))
+        form.addRow("", self.requires_network)
+        form.addRow(T.ED_DAILY_LIMIT, self.daily_limit)
+        lay.addLayout(form)
+        return w
+
+    @staticmethod
+    def _checked_ids(lst: QListWidget) -> list[str]:
+        return [lst.item(i).data(Qt.ItemDataRole.UserRole) for i in range(lst.count())
+                if lst.item(i).checkState() == Qt.CheckState.Checked]
 
     def _build_schedule_tab(self, convert) -> QWidget:
         """Zamanlanmış başlat/durdur kuralları (#27) ve oyun kayıt klasörleri (#48)."""
@@ -493,6 +575,10 @@ class ItemEditorDialog(QDialog):
         put("schedule", schedule)
         put("saves", _lines(self.saves))
         put("backup_saves_on_exit", self.backup_on_exit.isChecked())
+        put("requires", self._checked_ids(self.requires_list))
+        put("close_before", self._checked_ids(self.close_list))
+        put("requires_network", self.requires_network.isChecked())
+        put("daily_limit_minutes", self.daily_limit.value())
         profiles = {k: v for k, v in raw.get("profiles", {}).items() if k.startswith("_")}
         for os_key, editor in self.profile_editors.items():
             p = editor.to_raw()
@@ -501,6 +587,7 @@ class ItemEditorDialog(QDialog):
         raw["profiles"] = profiles
         # Sözlükte alan sırası okunaklı kalsın
         order = ["id", "name", "description", "category", "tags", "favorite", "autostart", "os_override", "icon",
+                 "requires", "close_before", "requires_network", "daily_limit_minutes",
                  "schedule", "saves", "backup_saves_on_exit", "profiles"]
         return {k: raw[k] for k in order if k in raw} | {k: v for k, v in raw.items() if k not in order}
 

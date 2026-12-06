@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import logging
+import re
 from pathlib import Path
 
 from PySide6.QtGui import QColor, QFont, QPalette
@@ -87,16 +88,53 @@ def resolve_theme(theme: str) -> str:
         return "dark"
 
 
-def apply_theme(app: QApplication, root: Path, theme: str = "dark") -> str:
+# Vurgu renkleri: (ana, ikincil/koyu, açık) — mor varsayılan tema renkleridir
+ACCENTS = {
+    "purple": ("#8b5cf6", "#6366f1", "#a78bfa"),
+    "blue": ("#3b82f6", "#2563eb", "#93c5fd"),
+    "green": ("#10b981", "#059669", "#6ee7b7"),
+    "orange": ("#f97316", "#ea580c", "#fdba74"),
+    "pink": ("#ec4899", "#db2777", "#f9a8d4"),
+    "red": ("#ef4444", "#dc2626", "#fca5a5"),
+    "teal": ("#14b8a6", "#0d9488", "#5eead4"),
+}
+
+
+def _rgb(hex_color: str) -> str:
+    h = hex_color.lstrip("#")
+    return ", ".join(str(int(h[i:i + 2], 16)) for i in (0, 2, 4))
+
+
+def customize_qss(qss: str, accent: str, font_scale: float) -> str:
+    """QSS'teki mor vurgu tonlarını seçilen renkle, tüm pt boyutlarını çarpanla değiştirir."""
+    if accent in ACCENTS and accent != "purple":
+        main, second, light = ACCENTS[accent]
+        for old, new in (("#8b5cf6", main), ("#9b70f8", main), ("#6366f1", second), ("#7477f5", second),
+                         ("#5b50e0", second), ("#4f46e5", second), ("#7c7ff7", main), ("#a78bfa", light),
+                         ("#c4b5fd", light), ("#b4b8ff", light)):
+            qss = qss.replace(old, new).replace(old.upper(), new)
+        qss = qss.replace("rgba(139, 92, 246", f"rgba({_rgb(main)}").replace("rgba(99, 102, 241", f"rgba({_rgb(second)}")
+    if abs(font_scale - 1.0) > 0.01:
+        qss = re.sub(r"(\d+(?:\.\d+)?)pt", lambda m: f"{float(m.group(1)) * font_scale:.1f}pt", qss)
+    return qss
+
+
+def apply_theme(app: QApplication, root: Path, theme: str = "dark", accent: str = "purple",
+                font_scale: float = 1.0) -> str:
     """Tema seçimi: dark | light | auto (sistem renk şemasına uyar). Uygulanan temayı döndürür."""
     resolved = resolve_theme(theme)
-    if resolved == "dark":
-        apply_dark_theme(app, root)
-        return resolved
-    apply_dark_theme(app, root)  # stil ve yazı tipi ayarları ortak; ardından renkler değişir
-    app.setPalette(_light_palette())
+    apply_dark_theme(app, root)  # stil, palet ve yazı tipi ayarları; açık temada renkler aşağıda değişir
+    if resolved == "light":
+        app.setPalette(_light_palette())
+    name = "dark.qss" if resolved == "dark" else "light.qss"
     try:
-        app.setStyleSheet((root / "assets" / "themes" / "light.qss").read_text(encoding="utf-8"))
+        qss = (root / "assets" / "themes" / name).read_text(encoding="utf-8")
     except OSError as exc:
-        log.warning("Açık tema okunamadı (%s).", exc)
+        log.warning("Tema okunamadı (%s).", exc)
+        return resolved
+    app.setStyleSheet(customize_qss(qss, accent, font_scale))
+    if abs(font_scale - 1.0) > 0.01:
+        font = app.font()
+        font.setPointSizeF(10 * font_scale)
+        app.setFont(font)
     return resolved

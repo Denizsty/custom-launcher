@@ -45,6 +45,11 @@ PROFILE_SCHEMA: dict[str, Any] = {
         "wine_prefix": _OPT_STR,
         "proton_path": _OPT_STR,
         "wrappers": {"type": "array", "items": {"type": "string", "minLength": 1}},
+        "env_file": _OPT_STR,
+        "gpu": {"enum": ["discrete", "integrated", None]},
+        "priority": {"enum": ["low", "below", "above", "high", None]},
+        "run_as_admin": {"type": "boolean"},
+        "interactive": {"type": "boolean"},
         "health": {
             "type": ["object", "null"],
             "additionalProperties": False,
@@ -93,6 +98,10 @@ ITEM_SCHEMA: dict[str, Any] = {
         },
         "saves": {"type": "array", "items": {"type": "string", "minLength": 1}},
         "backup_saves_on_exit": {"type": "boolean"},
+        "requires": {"type": "array", "items": {"type": "string", "minLength": 1}},
+        "close_before": {"type": "array", "items": {"type": "string", "minLength": 1}},
+        "requires_network": {"type": "boolean"},
+        "daily_limit_minutes": {"type": "integer", "minimum": 0},
         "profiles": {
             "type": "object",
             "minProperties": 1,
@@ -174,6 +183,12 @@ SETTINGS_SCHEMA: dict[str, Any] = {
         "steamgriddb_api_key": {"type": "string"},
         "setup_done": {"type": "boolean"},
         "disk_warn_percent": {"type": "integer", "minimum": 0},
+        "card_scale": {"type": "number", "minimum": 0.5},
+        "font_scale": {"type": "number", "minimum": 0.5},
+        "accent": {"enum": ["purple", "blue", "green", "orange", "pink", "red", "teal"]},
+        "saved_filters": {"type": "array", "items": {"type": "object"}},
+        "detect_external": {"type": "boolean"},
+        "protondb": {"type": "boolean"},
     },
 }
 

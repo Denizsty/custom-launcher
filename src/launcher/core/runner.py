@@ -16,10 +16,12 @@ from __future__ import annotations
 import locale
 import logging
 import os
+import re
 import shlex
 import shutil
 import signal
 import subprocess
+import sys
 import threading
 import time
 import webbrowser
@@ -69,6 +71,10 @@ class LaunchPlan:
     timeout: float | None = None
     findings: list[Finding] = field(default_factory=list)
     warnings: list[str] = field(default_factory=list)
+    interactive: bool = False         # stdin açık (sunucu konsolu)
+    priority: str | None = None       # süreç başladıktan sonra uygulanır
+    gpu_exe: str | None = None        # Windows: GPU tercihi kaydedilecek exe
+    gpu: str | None = None
 
     @property
     def main(self) -> Step | None:
@@ -195,6 +201,64 @@ def _wrapper_argv(profile, os_name: str, warnings: list[str]) -> list[str]:
     return out
 
 
+def parse_env_file(text: str) -> dict[str, str]:
+    """.env biçimi: KEY=değer, # yorum, isteğe bağlı 'export ', tırnaklı değerler."""
+    out: dict[str, str] = {}
+    for raw in text.splitlines():
+        line = raw.strip()
+        if not line or line.startswith("#") or "=" not in line:
+            continue
+        if line.startswith("export "):
+            line = line[7:].lstrip()
+        key, value = line.split("=", 1)
+        key, value = key.strip(), value.strip()
+        if len(value) >= 2 and value[0] == value[-1] and value[0] in "\"'":
+            value = value[1:-1]
+        elif " #" in value:
+            value = value.split(" #", 1)[0].rstrip()
+        if re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]*", key):
+            out[key] = value
+    return out
+
+
+def gpu_env(choice: str, os_name: str) -> dict[str, str]:
+    """Hibrit grafikte hangi GPU'nun kullanılacağı (Linux: PRIME ortam değişkenleri)."""
+    if os_name != "linux":
+        return {}
+    if choice == "integrated":
+        return {"DRI_PRIME": "0"}
+    env = {"DRI_PRIME": "1"}
+    if os.path.exists("/proc/driver/nvidia"):  # NVIDIA sürücüsü yoksa bu değişkenler OpenGL'i bozar
+        env.update({"__NV_PRIME_RENDER_OFFLOAD": "1", "__GLX_VENDOR_LIBRARY_NAME": "nvidia",
+                    "__VK_LAYER_NV_optimus": "NVIDIA_only"})
+    return env
+
+
+def _elevate(step: "Step", os_name: str, settings: Settings) -> None:
+    """Ana adımı yönetici yetkisiyle çalışacak şekilde sarar."""
+    if os_name == "linux":
+        keep = [f"{k}={os.environ[k]}" for k in ("DISPLAY", "XAUTHORITY", "WAYLAND_DISPLAY", "XDG_RUNTIME_DIR")
+                if os.environ.get(k)]
+        inner = step.argv if step.argv else [settings.shell_linux, "-c", step.shell_cmd or step.display]
+        step.argv = ["pkexec", "env", *keep, *inner]
+        step.shell_cmd = None
+        step.display = _join_cmd(step.argv, os_name)
+    else:
+        if step.argv:
+            exe, args = step.argv[0], step.argv[1:]
+        else:
+            exe, args = "cmd.exe", ["/c", step.shell_cmd or step.display]
+
+        def q(s: str) -> str:
+            return "'" + s.replace("'", "''") + "'"
+
+        arglist = f" -ArgumentList {','.join(q(a) for a in args)}" if args else ""
+        ps = f"$p = Start-Process -FilePath {q(exe)}{arglist} -Verb RunAs -Wait -PassThru; exit $p.ExitCode"
+        step.argv = ["powershell", "-NoProfile", "-Command", ps]
+        step.shell_cmd = None
+        step.display = f"[UAC] {_join_cmd([exe, *args], os_name)}"
+
+
 def build_plan(item: AppItem, resolver: PathResolver, settings: Settings) -> LaunchPlan:
     """Bir öğenin aktif OS'te nasıl çalışacağını hesaplar (hiçbir şey çalıştırmaz)."""
     os_name = resolver.os_name
@@ -218,7 +282,19 @@ def build_plan(item: AppItem, resolver: PathResolver, settings: Settings) -> Lau
     cwd = resolver.expand_path(profile.working_dir) if profile.working_dir else None
     if cwd and not os.path.isabs(cwd):
         cwd = os.path.normpath(os.path.join(base, cwd))
-    env = {k: exp(v) for k, v in profile.env.items()}
+    env: dict[str, str] = {}
+    warnings: list[str] = []
+    if profile.env_file:  # .env önce yüklenir, profildeki env üzerine yazar
+        env_path = resolver.expand_path(profile.env_file)
+        if not os.path.isabs(env_path):
+            env_path = os.path.join(cwd or base, env_path)
+        try:
+            env.update(parse_env_file(Path(env_path).read_text(encoding="utf-8")))
+        except OSError:
+            warnings.append(_(".env dosyası okunamadı: {p}", "Could not read .env file: {p}", p=env_path))
+    env.update({k: exp(v) for k, v in profile.env.items()})
+    if profile.gpu:
+        env.update({k: v for k, v in gpu_env(profile.gpu, os_name).items() if k not in env})
     args = [exp(a) for a in profile.args]
 
     def shell_step(phase: str, cmd: str) -> Step:
@@ -228,7 +304,6 @@ def build_plan(item: AppItem, resolver: PathResolver, settings: Settings) -> Lau
 
     steps = [shell_step("pre", exp(c)) for c in profile.pre_commands]
     url = None
-    warnings: list[str] = []
 
     if profile.type == "url":
         url = exp(profile.target)
@@ -263,6 +338,18 @@ def build_plan(item: AppItem, resolver: PathResolver, settings: Settings) -> Lau
 
     steps.extend(shell_step("post", exp(c)) for c in profile.post_commands)
 
+    if profile.run_as_admin:
+        main = next((st for st in steps if st.phase == "main"), None)
+        if main is not None:
+            _elevate(main, os_name, settings)
+            warnings.append(_("Yönetici olarak çalışacak: parola / UAC izni istenecek; çıktı ve durdurma sınırlı olabilir.",
+                              "Runs as administrator: a password / UAC prompt will appear; output and stopping may be limited."))
+    gpu_exe = None
+    if profile.gpu and os_name == "windows":
+        main = next((st for st in steps if st.phase == "main"), None)
+        if main is not None and main.argv:
+            gpu_exe = next((a for a in main.argv if a.lower().endswith(".exe") and os.path.isabs(a)), None)
+
     findings: list[Finding] = []
     for step in steps:
         findings.extend(scan_command(step.display, step.phase))
@@ -278,6 +365,10 @@ def build_plan(item: AppItem, resolver: PathResolver, settings: Settings) -> Lau
         steps=steps,
         url=url,
         timeout=profile.timeout,
+        interactive=profile.interactive and url is None,
+        priority=profile.priority,
+        gpu_exe=gpu_exe,
+        gpu=profile.gpu,
         findings=findings,
         warnings=warnings,
     )
@@ -297,6 +388,20 @@ class RunnerCallbacks:
     on_error: Callable[[str, LauncherError], None] = _noop    # item_id, hata
     on_finished: Callable[[str, int | None, float], None] = _noop  # item_id, çıkış kodu, süre
     on_utility_done: Callable[[str, int, str], None] = _noop  # anahtar, çıkış kodu, çıktı
+
+
+def set_windows_gpu_preference(exe: str, choice: str) -> None:
+    """Windows 'Grafik ayarları' ile aynı kayıt: HKCU/Software/Microsoft/DirectX/UserGpuPreferences."""
+    if not sys.platform.startswith("win") or choice not in ("discrete", "integrated"):
+        return
+    try:
+        import winreg  # type: ignore[import-not-found]
+
+        with winreg.CreateKey(winreg.HKEY_CURRENT_USER, r"Software\Microsoft\DirectX\UserGpuPreferences") as key:
+            winreg.SetValueEx(key, exe.replace("/", "\\"), 0, winreg.REG_SZ,
+                              f"GpuPreference={2 if choice == 'discrete' else 1};")
+    except OSError:
+        pass
 
 
 class _SafeCallbacks:
@@ -423,6 +528,45 @@ class ProcessRunner:
                                           "Cancelling launch (will stop after the current preparation step)…"))
         return True
 
+    def send_input(self, item_id: str, text: str) -> bool:
+        """Etkileşimli sürecin stdin'ine bir satır gönderir (ör. sunucu konsolu komutu)."""
+        with self._lock:
+            run = self._runs.get(item_id)
+        proc = run.proc if run else None
+        if proc is None or proc.stdin is None or proc.poll() is not None:
+            return False
+        try:
+            proc.stdin.write((text + "\n").encode("utf-8"))
+            proc.stdin.flush()
+        except (OSError, ValueError):
+            return False
+        self._emit(item_id, "info", f"> {text}")
+        return True
+
+    def is_interactive(self, item_id: str) -> bool:
+        with self._lock:
+            run = self._runs.get(item_id)
+        return bool(run and run.plan.interactive and run.proc and run.proc.stdin)
+
+    def _apply_priority(self, plan: "LaunchPlan", pid: int) -> None:
+        if plan.gpu_exe:
+            set_windows_gpu_preference(plan.gpu_exe, plan.gpu or "")
+        if not plan.priority:
+            return
+        try:
+            import psutil
+
+            proc = psutil.Process(pid)
+            if plan.os_name == "windows":
+                value = {"low": psutil.IDLE_PRIORITY_CLASS, "below": psutil.BELOW_NORMAL_PRIORITY_CLASS,
+                         "above": psutil.ABOVE_NORMAL_PRIORITY_CLASS, "high": psutil.HIGH_PRIORITY_CLASS}[plan.priority]
+            else:
+                value = {"low": 15, "below": 5, "above": -5, "high": -10}[plan.priority]
+            proc.nice(value)
+        except Exception as exc:  # noqa: BLE001 — öncelik yükseltmek Linux'ta yetki ister
+            self._emit(plan.item_id, "error", _("Öncelik ayarlanamadı ({e}). Yükseltmek için yetki gerekebilir.",
+                                               "Could not set priority ({e}). Raising it may need extra permissions.", e=exc))
+
     def stop_all(self, wait: bool = False) -> None:
         ids = self.running_ids()
         for item_id in ids:
@@ -509,7 +653,7 @@ class ProcessRunner:
         out_f = open(out_path, "wb")  # noqa: SIM115
         err_f = open(err_path, "wb")  # noqa: SIM115
         try:
-            kwargs = dict(cwd=plan.cwd, env=env, stdin=subprocess.DEVNULL, stdout=out_f,
+            kwargs = dict(cwd=plan.cwd, env=env, stdin=subprocess.PIPE if plan.interactive else subprocess.DEVNULL, stdout=out_f,
                           stderr=err_f, **self._platform_kwargs(plan.os_name))
             if step.is_shell:
                 proc = subprocess.Popen(step.shell_cmd, shell=True, **kwargs)  # noqa: S602
@@ -594,6 +738,7 @@ class ProcessRunner:
             assert main is not None
             proc, tails = self._spawn(plan, main, env)
             run.proc = proc
+            self._apply_priority(plan, proc.pid)
             run.started = time.monotonic()
             launch_ms = (run.started - t0) * 1000
             self.history.record_start(item_id, launch_ms)

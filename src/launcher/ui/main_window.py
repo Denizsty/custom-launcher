@@ -60,6 +60,7 @@ from ..core.bootswitch import (
     windows_reboot_script,
 )
 from .extras import ExtrasMixin
+from .extras2 import V16Mixin
 from .groups import GroupDialog
 from .wizard import SetupWizard
 from ..core import backup, system
@@ -94,7 +95,7 @@ def fold(text: str) -> str:
     return "".join(c for c in text if not unicodedata.combining(c)).lower()
 
 
-class MainWindow(ExtrasMixin, QMainWindow):
+class MainWindow(V16Mixin, ExtrasMixin, QMainWindow):
     def __init__(self, root: Path, dry_run: bool = False, app_dir: Path | None = None):
         super().__init__()
         self.bridge = RunnerBridge()
@@ -137,6 +138,10 @@ class MainWindow(ExtrasMixin, QMainWindow):
         self.monitor_timer.start(2000)
         QTimer.singleShot(1500, self._autostart)
         self._setup_extras()
+        self._setup_v16()
+        self._refresh_saved_filters()
+        self.log_panel.command_entered.connect(self.send_console)
+        self.log_panel.filter_changed.connect(self._update_console)
         if not self.ctx.settings.setup_done:
             QTimer.singleShot(1800, self.open_setup_wizard)
 
@@ -259,6 +264,7 @@ class MainWindow(ExtrasMixin, QMainWindow):
         cfg_menu.addAction(T.BK_MOVE, self.move_config_location)
         cfg_menu.addSeparator()
         cfg_menu.addAction(T.FS_MENU, self.disable_fast_startup)
+        cfg_menu.addAction(T.CLOCK_MENU, self.fix_clock)
         cfg_menu.addAction(T.HELP_MENU, self.show_help)
         self.cfg_btn.setMenu(cfg_menu)
         self.log_toggle = QToolButton()
@@ -302,6 +308,8 @@ class MainWindow(ExtrasMixin, QMainWindow):
         h.addWidget(self.lang_btn)
         h.addWidget(self.update_btn)
         h.addWidget(self.power_btn)
+        self.bell_btn = self._build_bell()
+        h.insertWidget(h.indexOf(self.lang_btn), self.bell_btn)
         outer.addWidget(header)
 
         # --- Dry-run ve hata şeritleri ---
@@ -339,6 +347,25 @@ class MainWindow(ExtrasMixin, QMainWindow):
         self.cat_list = QListWidget()
         self.cat_list.setFixedHeight(7 * 34)
         sb.addWidget(self.cat_list)
+        # Kayıtlı filtreler (#7)
+        frow = QHBoxLayout()
+        self.filter_title = QLabel(T.FILTERS_TITLE)
+        self.filter_title.setObjectName("SidebarTitle")
+        save_filter = QToolButton()
+        save_filter.setText("＋")
+        save_filter.setToolTip(T.FILTER_SAVE)
+        save_filter.setObjectName("Ghost")
+        save_filter.clicked.connect(self.save_current_filter)
+        frow.addWidget(self.filter_title)
+        frow.addStretch(1)
+        frow.addWidget(save_filter)
+        sb.addLayout(frow)
+        self.filter_list = QListWidget()
+        self.filter_list.itemClicked.connect(self.apply_saved_filter)
+        self.filter_list.setContextMenuPolicy(Qt.ContextMenuPolicy.CustomContextMenu)
+        self.filter_list.customContextMenuRequested.connect(self._saved_filter_menu)
+        self.filter_list.hide()
+        sb.addWidget(self.filter_list)
         lbl2 = QLabel(T.TAGS_TITLE)
         lbl2.setObjectName("SidebarTitle")
         sb.addWidget(lbl2)
@@ -492,6 +519,9 @@ class MainWindow(ExtrasMixin, QMainWindow):
         self._refresh_recent()
         self._refresh_groups()
         self._apply_filters()
+        if hasattr(self, "_v16"):
+            self._refresh_saved_filters()
+            QTimer.singleShot(500, self._load_protondb)
 
     def _supported(self, item) -> bool:
         return item.profile_for(self.ctx.os_name) is not None
@@ -580,7 +610,8 @@ class MainWindow(ExtrasMixin, QMainWindow):
         list_width = max(avail - 4, 600)
         # Duyarlı genişlik: sütun sayısını sığdır, kalan boşluğu kartlara paylaştır (#1)
         spacing = 14
-        min_w, max_w = (220, 300) if view == "compact" else (300, 400)
+        scale = max(0.7, min(self.ctx.settings.card_scale, 1.6))
+        min_w, max_w = (int(220 * scale), int(300 * scale)) if view == "compact" else (int(300 * scale), int(400 * scale))
         self._cols = 1 if view == "list" else max(1, (avail + spacing) // (min_w + spacing))
         card_width = min(max_w, (avail - (self._cols - 1) * spacing) // self._cols)
         self._scores: dict[str, int] = {}
@@ -753,6 +784,8 @@ class MainWindow(ExtrasMixin, QMainWindow):
 
             threading.Thread(target=work, daemon=True, name=f"health-{item_id}").start()
         self._sampler.forget(pids)
+        if hasattr(self, "_v16"):
+            self._enforce_limits()
 
     def _on_health_result(self, item_id: str, ok: bool, msg: str) -> None:
         st = self._health.get(item_id)
@@ -870,6 +903,9 @@ class MainWindow(ExtrasMixin, QMainWindow):
         section(T.VIEW_SORT, "sort", st.sort, [("favorites", T.SORT_FAVORITES), ("name", T.SORT_NAME),
                                                ("usage", T.SORT_USAGE), ("manual", T.SORT_MANUAL)])
         section(T.VIEW_THEME, "theme", st.theme, [("dark", T.THEME_DARK), ("light", T.THEME_LIGHT), ("auto", T.THEME_AUTO)])
+        section(T.VIEW_CARD_SIZE, "card_scale", st.card_scale, [(0.85, T.SIZE_SMALL), (1.0, T.SIZE_NORMAL), (1.2, T.SIZE_LARGE)])
+        section(T.VIEW_ACCENT, "accent", st.accent, [(k, getattr(T, f"ACCENT_{k.upper()}")) for k in
+                                                     ("purple", "blue", "green", "orange", "pink", "red", "teal")])
         m.addSeparator()
         anim = m.addAction(T.VIEW_ANIMATIONS)
         anim.setCheckable(True)
@@ -884,8 +920,9 @@ class MainWindow(ExtrasMixin, QMainWindow):
             return
         setattr(self.ctx.settings, key, value)
         self._config_hash = self._hash_config()  # kendi yazdığımız değişiklik için tam yeniden yükleme gerekmez
-        if key == "theme":
-            apply_theme(QApplication.instance(), self.ctx.app_dir, value)
+        if key in ("theme", "accent"):
+            apply_theme(QApplication.instance(), self.ctx.app_dir, self.ctx.settings.theme, self.ctx.settings.accent,
+                        self.ctx.settings.font_scale)
             for card in self.cards.values():
                 card.set_item(card.item)
             self.log_panel._rerender()
@@ -908,6 +945,11 @@ class MainWindow(ExtrasMixin, QMainWindow):
         dlg = SettingsDialog(self, self.ctx.config.raw_settings(), self.ctx.os_name)
         if dlg.exec() != QDialog.DialogCode.Accepted or dlg.result is None:
             return
+        try:
+            if dlg.autostart_wanted != system.autostart_enabled():
+                system.set_autostart(dlg.autostart_wanted)
+        except OSError as exc:
+            show_error(self, T.SET_AUTOSTART, LauncherError(T.BK_FAILED, str(exc)))
         self._apply_settings(dlg.result, dlg.language_changed)
 
     def _apply_settings(self, data: dict, language_changed: bool) -> None:
@@ -921,7 +963,7 @@ class MainWindow(ExtrasMixin, QMainWindow):
             restart_app(self)
             return
         self.reload_config()
-        apply_theme(QApplication.instance(), self.ctx.app_dir, self.ctx.settings.theme)
+        apply_theme(QApplication.instance(), self.ctx.app_dir, self.ctx.settings.theme, self.ctx.settings.accent, self.ctx.settings.font_scale)
         self.log_panel._rerender()
         self.statusBar().showMessage(T.SET_SAVED, 4000)
 
@@ -1029,6 +1071,8 @@ class MainWindow(ExtrasMixin, QMainWindow):
         if self.ctx.runner.is_running(item_id):
             self.statusBar().showMessage(T.MSG_ALREADY_RUNNING.format(n=item.name), 4000)
             return
+        if not force_preview and not self.dry_run and hasattr(self, "_v16") and not self.prelaunch_ok(item_id):
+            return  # süre sınırı / internet / bağımlılık bekleniyor
         check = self.ctx.check(item)
         try:
             plan = self.ctx.plan(item)
@@ -1091,6 +1135,12 @@ class MainWindow(ExtrasMixin, QMainWindow):
         self.ctx.runner.run_utility(f"mount:{spec.name}", argv)
 
     def _on_utility_done(self, key: str, rc: int, text: str) -> None:
+        if key == "clock":
+            if rc == 0:
+                QMessageBox.information(self, T.CLOCK_TITLE, T.CLOCK_DONE)
+            else:
+                show_error(self, T.CLOCK_TITLE, LauncherError(T.CLOCK_FAILED, text or f"exit {rc}"))
+            return
         if key == "fast-startup":
             if rc == 0:
                 QMessageBox.information(self, T.FS_TITLE, T.FS_DONE)
@@ -1167,7 +1217,7 @@ class MainWindow(ExtrasMixin, QMainWindow):
             super().keyPressEvent(event)
 
     def _open_editor(self, raw: dict | None, title: str) -> dict | None:
-        dlg = ItemEditorDialog(self, raw, self.ctx.settings.drives, self.ctx.os_name, title)
+        dlg = ItemEditorDialog(self, raw, self.ctx.settings.drives, self.ctx.os_name, title, self.ctx.items)
         return dlg.result_raw if dlg.exec() == QDialog.DialogCode.Accepted else None
 
     def new_item(self) -> None:
@@ -1306,6 +1356,9 @@ class MainWindow(ExtrasMixin, QMainWindow):
             card.set_running(False, starting=True)
         elif status == Status.RUNNING:
             card.set_running(True)
+            card.set_external(None)
+            if hasattr(self, "_run_started"):
+                self._run_started[item_id] = time.monotonic()
             self._health.pop(item_id, None)  # yeni süreç: sağlık kontrolü baştan (bekleme süresiyle)
         else:
             card.set_running(False)
