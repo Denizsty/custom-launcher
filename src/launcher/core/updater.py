@@ -4,7 +4,8 @@ Kurulum türüne göre iki yol:
   * git     : Kaynak koddan / Linux kurulum betiğiyle kurulmuş (APP_DIR bir git deposu).
               `git fetch` + `git merge --ff-only <etiket>` ile güncellenir. İzlenen dosyalarda
               yerel değişiklik varsa güncelleme reddedilir (kullanıcının kodu silinmez).
-  * exe     : PyInstaller ile paketlenmiş tek dosya (Windows'ta CustomLauncher.exe).
+  * exe     : PyInstaller ile paketlenmiş tek dosya (Windows'ta CustomLauncher.exe,
+              Linux'ta CustomLauncher-x86_64.AppImage — $APPIMAGE dosyasının kendisi değiştirilir).
               Yeni exe indirilir, boyutu ve SHA-256 özeti doğrulanır; çalışan exe
               yeniden adlandırılır (Windows buna izin verir), yenisi yerine konur.
   * manual  : Diğer durumlar; kullanıcı sürüm sayfasına yönlendirilir.
@@ -36,6 +37,7 @@ REPO = "Denizsty/custom-launcher"
 API_LATEST = f"https://api.github.com/repos/{REPO}/releases/latest"
 RELEASES_URL = f"https://github.com/{REPO}/releases/latest"
 EXE_ASSET = "CustomLauncher.exe"
+APPIMAGE_ASSET = "CustomLauncher-x86_64.AppImage"
 USER_AGENT = f"custom-launcher/{__version__}"
 CHECK_INTERVAL_S = 6 * 3600
 
@@ -92,8 +94,9 @@ def fetch_latest(timeout: float = 10) -> ReleaseInfo:
     tag = data.get("tag_name") or ""
     info = ReleaseInfo(version=tag.lstrip("vV"), tag=tag, url=data.get("html_url") or RELEASES_URL,
                        notes=(data.get("body") or "").strip())
+    wanted = asset_name()
     for asset in data.get("assets") or []:
-        if asset.get("name") == EXE_ASSET:
+        if asset.get("name") == wanted:
             info.asset_url = asset.get("browser_download_url")
             info.asset_size = asset.get("size")
             digest = asset.get("digest") or ""
@@ -126,9 +129,25 @@ def cached_check(cache_file: Path, force: bool = False, timeout: float = 10) -> 
 # --------------------------------------------------------------------------- #
 # Kurulum türü
 # --------------------------------------------------------------------------- #
+def appimage_path() -> Path | None:
+    """AppImage içinden çalışıyorsak dışarıdaki .AppImage dosyası (çalışma zamanı $APPIMAGE'ı ayarlar)."""
+    path = os.environ.get("APPIMAGE")
+    return Path(path) if path and getattr(sys, "frozen", False) and os.path.isfile(path) else None
+
+
+def asset_name() -> str:
+    return APPIMAGE_ASSET if appimage_path() else EXE_ASSET
+
+
+def self_binary() -> Path:
+    """Güncellemede değiştirilecek dosya: AppImage'ın kendisi ya da exe."""
+    return appimage_path() or Path(sys.executable)
+
+
 def install_mode(app_dir: Path) -> str:
     if getattr(sys, "frozen", False):
-        return "exe"
+        # AppImage'ın içindeki salt okunur kopya değil, dışarıdaki .AppImage dosyası güncellenir
+        return "exe" if os.name == "nt" or appimage_path() else "manual"
     if (app_dir / ".git").exists() and shutil.which("git"):
         return "git"
     return "manual"
@@ -183,7 +202,7 @@ def update_exe(info: ReleaseInfo, progress: Callable[[int, int], None] | None = 
     if not info.asset_url:
         raise LauncherError(_("Bu sürümde indirilebilir exe yok", "This release has no downloadable exe"),
                             info.url, code="no_asset")
-    exe = exe or Path(sys.executable)
+    exe = exe or self_binary()
     new = exe.with_name(f"{exe.stem}.new{exe.suffix}")
     old = exe.with_name(f"{exe.stem}.old{exe.suffix}")
 
@@ -247,7 +266,7 @@ def cleanup_old_exe(exe: Path | None = None) -> None:
     """Önceki güncellemeden kalan *.old.exe dosyalarını siler (açılışta çağrılır)."""
     if not getattr(sys, "frozen", False) and exe is None:
         return
-    exe = exe or Path(sys.executable)
+    exe = exe or self_binary()
     for leftover in exe.parent.glob(f"{exe.stem}.old*{exe.suffix}"):
         try:
             leftover.unlink()

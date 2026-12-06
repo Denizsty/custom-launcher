@@ -18,7 +18,6 @@ import logging
 import os
 import re
 import shlex
-import shutil
 import signal
 import subprocess
 import sys
@@ -29,6 +28,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Callable
 
+from . import sandbox
 from .errors import LauncherError, explain_exception, explain_exit_code
 from .history import History
 from .models import OS_LABELS, AppItem, Settings, Status
@@ -132,7 +132,7 @@ def default_interpreter(path: str, os_name: str) -> list[str]:
         if ext in (".bat", ".cmd"):
             return ["cmd.exe", "/c"]
         if ext in (".py", ".pyw"):
-            return ["py"] if shutil.which("py") else ["python"]
+            return ["py"] if sandbox.which("py") else ["python"]
         if ext == ".sh":
             return ["bash"]
         if ext in (".js", ".mjs"):
@@ -161,7 +161,7 @@ def _runner_prefix(item: AppItem, profile, exp, env: dict[str, str], warnings: l
     if profile.runner == "wine":
         if prefix_dir:
             env.setdefault("WINEPREFIX", prefix_dir)
-        if not shutil.which("wine"):
+        if not sandbox.which("wine"):
             warnings.append(_("wine bulunamadı (sudo apt install wine).", "wine not found (sudo apt install wine)."))
         return ["wine"]
     if profile.runner == "proton":
@@ -178,7 +178,7 @@ def _runner_prefix(item: AppItem, profile, exp, env: dict[str, str], warnings: l
         env.setdefault("GAMEID", "umu-0")
         if profile.proton_path:
             env.setdefault("PROTONPATH", os.path.expanduser(exp(profile.proton_path)))
-        if not shutil.which("umu-run"):
+        if not sandbox.which("umu-run"):
             warnings.append(_("umu-run bulunamadı (umu-launcher kurun).", "umu-run not found (install umu-launcher)."))
         return ["umu-run"]
     return []
@@ -193,7 +193,7 @@ def _wrapper_argv(profile, os_name: str, warnings: list[str]) -> list[str]:
         parts = shlex.split(wrapper)
         if not parts:
             continue
-        if not shutil.which(parts[0]):
+        if not sandbox.which(parts[0]):
             warnings.append(_("'{w}' bulunamadı; kurulu değilse başlatma başarısız olur.",
                               "'{w}' not found; the launch will fail if it isn't installed.", w=parts[0]))
         if parts[0] == "gamescope" and "--" not in parts:
@@ -271,14 +271,14 @@ _TERMINALS = [("x-terminal-emulator", ["-e"]), ("konsole", ["-e"]), ("gnome-term
 def terminal_argv(argv: list[str], os_name: str, warnings: list[str]) -> list[str]:
     """Komutu yeni bir terminal penceresinde çalıştıran argv."""
     if os_name == "windows":
-        if shutil.which("wt"):
+        if sandbox.which("wt"):
             return ["wt", "new-tab", *argv]
         return ["cmd.exe", "/c", "start", '""', "/wait", *argv]
     term = os.environ.get("TERMINAL")
-    if term and shutil.which(term):
+    if term and sandbox.which(term):
         return [term, "-e", *argv]
     for name, flag in _TERMINALS:
-        if shutil.which(name):
+        if sandbox.which(name):
             return [name, *flag, *argv]
     warnings.append(_("Terminal öykünücüsü bulunamadı; komut terminalsiz çalışacak.",
                       "No terminal emulator found; the command will run without one."))
@@ -386,7 +386,7 @@ def build_plan(item: AppItem, resolver: PathResolver, settings: Settings) -> Lau
         if profile.type == "script" or _looks_like_path(profile.target):
             target = abs_path(profile.target)
         else:
-            target = shutil.which(profile.target) or profile.target
+            target = sandbox.which(profile.target) or profile.target
         if profile.interpreter:
             prefix = _split(exp(profile.interpreter), os_name)
         elif profile.type == "script":
@@ -680,9 +680,10 @@ class ProcessRunner:
             kwargs["creationflags"] = getattr(subprocess, "CREATE_NO_WINDOW", 0)
         try:
             if step.is_shell:
-                cp = subprocess.run(step.shell_cmd, shell=True, **kwargs)  # noqa: S602
+                cmd, shell = sandbox.wrap_shell(step.shell_cmd, plan.cwd, plan.env)
+                cp = subprocess.run(cmd, shell=shell, **kwargs)  # noqa: S602
             else:
-                cp = subprocess.run(step.argv, **kwargs)  # noqa: S603
+                cp = subprocess.run(sandbox.wrap_argv(step.argv, plan.cwd, plan.env), **kwargs)  # noqa: S603
         except (OSError, subprocess.SubprocessError, ValueError) as exc:
             err = explain_exception(exc, step.display)
             if must_succeed:
@@ -726,9 +727,10 @@ class ProcessRunner:
             kwargs = dict(cwd=plan.cwd, env=env, stdin=subprocess.PIPE if plan.interactive else subprocess.DEVNULL, stdout=out_f,
                           stderr=err_f, **self._platform_kwargs(plan.os_name))
             if step.is_shell:
-                proc = subprocess.Popen(step.shell_cmd, shell=True, **kwargs)  # noqa: S602
+                cmd, shell = sandbox.wrap_shell(step.shell_cmd, plan.cwd, plan.env)
+                proc = subprocess.Popen(cmd, shell=shell, **kwargs)  # noqa: S602
             else:
-                proc = subprocess.Popen(step.argv, **kwargs)  # noqa: S603
+                proc = subprocess.Popen(sandbox.wrap_argv(step.argv, plan.cwd, plan.env), **kwargs)  # noqa: S603
         finally:
             out_f.close()
             err_f.close()
@@ -745,7 +747,8 @@ class ProcessRunner:
             # Servis kartları (docker, systemd…) kendi durdurma komutuyla kapatılır
             self._emit(item_id, "info", f"▶ {run.plan.stop_command}")
             try:
-                cp = subprocess.run(run.plan.stop_command, shell=True, capture_output=True,  # noqa: S602
+                cmd, shell = sandbox.wrap_shell(run.plan.stop_command, run.plan.cwd, run.plan.env)
+                cp = subprocess.run(cmd, shell=shell, capture_output=True,  # noqa: S602
                                     timeout=self.settings.command_timeout, env=self._env(run.plan))
                 for line in _decode(cp.stdout + cp.stderr).splitlines():
                     self._emit(item_id, "stdout" if cp.returncode == 0 else "stderr", line)

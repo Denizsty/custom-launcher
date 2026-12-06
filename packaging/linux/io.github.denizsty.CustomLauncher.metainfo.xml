@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<component type="desktop-application">
+  <id>io.github.denizsty.CustomLauncher</id>
+  <metadata_license>CC0-1.0</metadata_license>
+  <project_license>MIT</project_license>
+  <name>Custom Launcher</name>
+  <summary>Launch games, apps, servers and scripts from one place</summary>
+  <summary xml:lang="tr">Oyunları, uygulamaları, sunucuları ve betikleri tek yerden başlatın</summary>
+  <description>
+    <p>A card-based launcher for dual-boot (Linux + Windows) computers. It finds installed programs and games,
+      starts servers with health checks, and has a big screen mode for TVs and gamepads.</p>
+    <p xml:lang="tr">Çift önyüklemeli (Linux + Windows) bilgisayarlar için kart tabanlı başlatıcı. Kurulu programları ve
+      oyunları bulur, sunucuları sağlık denetimiyle başlatır, TV ve oyun kolu için büyük ekran modu vardır.</p>
+  </description>
+  <launchable type="desktop-id">io.github.denizsty.CustomLauncher.desktop</launchable>
+  <url type="homepage">https://custom-launcher.vercel.app</url>
+  <url type="bugtracker">https://github.com/Denizsty/custom-launcher/issues</url>
+  <url type="vcs-browser">https://github.com/Denizsty/custom-launcher</url>
+  <developer id="io.github.denizsty">
+    <name>Denizsty</name>
+  </developer>
+  <content_rating type="oars-1.1"/>
+  <releases>
+    <release version="1.8.0" date="2026-12-06"/>
+  </releases>
+</component>

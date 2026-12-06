@@ -12,6 +12,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from urllib.parse import urlparse
 
+from . import sandbox
 from ..i18n import _
 from .errors import LauncherError
 from .models import OS_LABELS, AppItem, DriveSpec, Profile, Status
@@ -186,8 +187,8 @@ def resolve_executable(path_or_name: str, os_name: str) -> str | None:
     """Tam yol ise var olup olmadığını, sadece isim ise PATH'te olup olmadığını kontrol eder."""
     has_sep = "/" in path_or_name or (os_name == "windows" and "\\" in path_or_name)
     if has_sep or os.path.isabs(path_or_name):
-        return path_or_name if os.path.exists(path_or_name) else None
-    return shutil.which(path_or_name)
+        return path_or_name if sandbox.exists(path_or_name) else None
+    return sandbox.which(path_or_name)
 
 
 def check_item(item: AppItem, resolver: PathResolver) -> CheckResult:
@@ -293,7 +294,7 @@ def _check_profile(profile: Profile, resolver: PathResolver) -> CheckResult:
         need = {"docker": "docker", "compose": "docker", "systemd": "systemctl", "ssh": "ssh"}[profile.type]
         if profile.type == "systemd" and os_name != "linux":
             return CheckResult(Status.ERROR, _("systemd yalnızca Linux'ta var.", "systemd is only available on Linux."), warnings)
-        if shutil.which(need) is None:
+        if sandbox.which(need) is None:
             return CheckResult(Status.MISSING, _("'{c}' komutu bulunamadı (kurulu değil).", "'{c}' command not found (not installed).",
                                                  c=need), warnings)
         if profile.type == "compose":

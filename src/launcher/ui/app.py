@@ -8,6 +8,7 @@ anında açılabilir. Normal açılışta önce animasyonlu açılış ekranı g
 from __future__ import annotations
 
 import json
+import os
 import sys
 from pathlib import Path
 
@@ -34,7 +35,8 @@ def _early_settings(root: Path) -> dict:
 def run_gui(root: Path, app_dir: Path, dry_run: bool = False, quick: bool = False, minimized: bool = False,
             bigscreen: bool = False) -> int:
     QApplication.setApplicationName(APP_NAME)
-    QApplication.setDesktopFileName("custom-launcher")  # Wayland app-id → .desktop eşleşmesi
+    # Wayland app-id → .desktop eşleşmesi (Flatpak'ta uygulama kimliği kullanılır)
+    QApplication.setDesktopFileName(os.environ.get("FLATPAK_ID") or "custom-launcher")
     app = QApplication.instance() or QApplication(sys.argv)
     if send_to_running("quick" if quick else "bigscreen" if bigscreen else "show"):
         return 0  # zaten açık; mevcut pencere öne getirildi

@@ -1,0 +1,41 @@
+# Maintainer: Denizsty <https://github.com/Denizsty>
+# AUR'a göndermeden önce: sha256sums'u `updpkgsums` ile doldurun, `makepkg --printsrcinfo > .SRCINFO`.
+pkgname=custom-launcher
+pkgver=1.8.0
+pkgrel=1
+pkgdesc="Card-based launcher for games, apps, servers and scripts on dual-boot Linux + Windows"
+arch=('any')
+url="https://github.com/Denizsty/custom-launcher"
+license=('MIT')
+depends=('python>=3.10' 'pyside6')
+optdepends=(
+  'python-psutil: CPU/RAM usage of running apps'
+  'umu-launcher: run Windows games with Proton'
+  'wine: run Windows programs'
+  'docker: Docker / Compose cards'
+)
+source=("$pkgname-$pkgver.tar.gz::$url/archive/refs/tags/v$pkgver.tar.gz")
+sha256sums=('SKIP')
+
+check() {
+  cd "$pkgname-$pkgver"
+  QT_QPA_PLATFORM=offscreen python -m unittest discover -s tests -t .
+}
+
+package() {
+  cd "$pkgname-$pkgver"
+  install -d "$pkgdir/usr/share/$pkgname"
+  cp -r src assets config scripts launcher.py "$pkgdir/usr/share/$pkgname/"
+  rm -f "$pkgdir/usr/share/$pkgname/config/apps.json" "$pkgdir/usr/share/$pkgname/config/settings.json"
+  install -Dm755 /dev/stdin "$pkgdir/usr/bin/$pkgname" <<'SH'
+#!/bin/sh
+exec python3 /usr/share/custom-launcher/launcher.py "$@"
+SH
+  install -Dm644 packaging/linux/io.github.denizsty.CustomLauncher.desktop \
+    "$pkgdir/usr/share/applications/io.github.denizsty.CustomLauncher.desktop"
+  install -Dm644 assets/icons/app.svg \
+    "$pkgdir/usr/share/icons/hicolor/scalable/apps/io.github.denizsty.CustomLauncher.svg"
+  install -Dm644 packaging/linux/io.github.denizsty.CustomLauncher.metainfo.xml \
+    "$pkgdir/usr/share/metainfo/io.github.denizsty.CustomLauncher.metainfo.xml"
+  install -Dm644 LICENSE "$pkgdir/usr/share/licenses/$pkgname/LICENSE"
+}

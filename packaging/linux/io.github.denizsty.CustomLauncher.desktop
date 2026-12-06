@@ -1,0 +1,24 @@
+[Desktop Entry]
+Type=Application
+Name=Custom Launcher
+GenericName=Application launcher
+GenericName[tr]=Uygulama başlatıcı
+Comment=Launch games, apps, servers and scripts on Linux and Windows
+Comment[tr]=Oyunları, uygulamaları, sunucuları ve betikleri Linux'ta ve Windows'ta başlatın
+Exec=custom-launcher %U
+Icon=io.github.denizsty.CustomLauncher
+Terminal=false
+Categories=Utility;
+Keywords=launcher;games;dual-boot;steam;
+StartupWMClass=custom-launcher
+Actions=Quick;BigScreen;
+
+[Desktop Action Quick]
+Name=Quick launcher
+Name[tr]=Hızlı başlatıcı
+Exec=custom-launcher --quick
+
+[Desktop Action BigScreen]
+Name=Big screen mode
+Name[tr]=Büyük ekran modu
+Exec=custom-launcher --bigscreen

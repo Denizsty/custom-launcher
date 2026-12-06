@@ -1,0 +1,50 @@
+# Paketleme / Packaging
+
+| Paket | Dosyalar | Nasıl üretilir | Durum |
+|---|---|---|---|
+| Windows exe + kurulum | `custom-launcher.spec`, `installer.iss` | GitHub Actions, her `v*` etiketinde | Otomatik |
+| AppImage (Linux) | `linux/build-appimage.sh` | GitHub Actions, her `v*` etiketinde | Otomatik |
+| AUR | `aur/PKGBUILD` | Elle gönderilir | Hazır, gönderilmedi |
+| Flatpak / Flathub | `flatpak/io.github.denizsty.CustomLauncher.yml` | Elle gönderilir | Hazır, gönderilmedi |
+| winget | `winget/manifests/…/1.8.0/` | Elle gönderilir (PR) | Hazır, gönderilmedi |
+
+Ortak masaüstü dosyaları `linux/` altındadır: `.desktop` (hızlı başlatıcı ve büyük ekran kısayollarıyla) ve AppStream `metainfo.xml`.
+
+## AppImage
+
+```bash
+pip install -r requirements.txt pyinstaller
+bash packaging/linux/build-appimage.sh     # → dist/CustomLauncher-x86_64.AppImage
+```
+
+The app updates itself from inside the AppImage: it downloads `CustomLauncher-x86_64.AppImage` from the latest release and replaces the file named by `$APPIMAGE`.
+
+## AUR
+
+1. Make sure the `vX.Y.Z` release exists on GitHub.
+2. Update `pkgver` and run `updpkgsums` (this replaces `SKIP` with the real checksum).
+3. Run `makepkg -si` to test, then `makepkg --printsrcinfo > .SRCINFO`.
+4. Push `PKGBUILD` and `.SRCINFO` to `ssh://aur@aur.archlinux.org/custom-launcher.git`. You need an AUR account with an SSH key.
+
+## Flatpak / Flathub
+
+```bash
+flatpak-builder --user --install --force-clean build-flatpak packaging/flatpak/io.github.denizsty.CustomLauncher.yml
+flatpak run io.github.denizsty.CustomLauncher
+```
+
+- Inside the sandbox, programs are started on the host with `flatpak-spawn --host` (`core/sandbox.py`). This needs `--talk-name=org.freedesktop.Flatpak`.
+- Flathub reviewers ask for a reason for that permission and for `--filesystem=host`. The reason is that the app is a launcher for programs and dual-boot disks on the host.
+- Not available inside Flatpak: detecting apps started outside the launcher, because the sandbox cannot see host processes.
+- Before submitting, check `runtime-version` / `base-version` against the current `io.qt.PySide.BaseApp` branch.
+- To submit: open a PR to <https://github.com/flathub/flathub> on the `new-pr` branch.
+
+## winget
+
+1. Publish the release.
+2. Get the checksum from `CustomLauncher-Setup.exe`: `winget hash CustomLauncher-Setup.exe`. It is also in the release asset's `sha256:` digest. Write it to `InstallerSha256`.
+3. Run `winget validate packaging/winget/manifests/d/Denizsty/CustomLauncher/1.8.0`.
+4. Test with `winget install --manifest …`.
+5. Copy the folder to `manifests/d/Denizsty/CustomLauncher/1.8.0/` in a fork of <https://github.com/microsoft/winget-pkgs> and open a PR. `wingetcreate submit` can do this for you.
+
+> Note: the Windows exe is currently unsigned, so the winget bot may raise a SmartScreen / reputation warning. The PR is usually still accepted.

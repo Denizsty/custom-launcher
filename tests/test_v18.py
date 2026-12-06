@@ -10,6 +10,7 @@ import sys
 import tempfile
 import threading
 import unittest
+import unittest.mock
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
@@ -180,6 +181,50 @@ class TemplateTests(unittest.TestCase):
         ts = {t.id: t for t in load_templates(ROOT / "assets" / "templates", d)}
         self.assertEqual(ts["ssh"].name, "Benim SSH")
         self.assertNotIn("bozuk", ts)
+
+
+class SandboxAndUpdaterTests(unittest.TestCase):
+    def test_outside_flatpak_nothing_is_wrapped(self):
+        from launcher.core import sandbox
+
+        sandbox.in_flatpak.cache_clear()
+        with unittest.mock.patch.dict(os.environ, {}, clear=False):
+            os.environ.pop("FLATPAK_ID", None)
+            sandbox.in_flatpak.cache_clear()
+            self.assertEqual(sandbox.wrap_argv(["ls"], "/tmp", {"A": "1"}), ["ls"])
+            self.assertEqual(sandbox.wrap_shell("echo hi", None, None), ("echo hi", True))
+        sandbox.in_flatpak.cache_clear()
+
+    def test_inside_flatpak_commands_go_to_host(self):
+        from launcher.core import sandbox
+
+        with unittest.mock.patch.object(sandbox, "in_flatpak", return_value=True):
+            argv = sandbox.wrap_argv(["steam"], "/home/u", {"LAUNCHER_ITEM_ID": "x", "SECRET": "no"})
+            self.assertEqual(argv[:3], ["flatpak-spawn", "--host", "--watch-bus"])
+            self.assertIn("--directory=/home/u", argv)
+            self.assertIn("--env=LAUNCHER_ITEM_ID=x", argv)
+            self.assertNotIn("--env=SECRET=no", argv)
+            self.assertEqual(argv[-1], "steam")
+            cmd, shell = sandbox.wrap_shell("echo hi", None, None)
+            self.assertFalse(shell)
+            self.assertEqual(cmd[-3:], ["/bin/sh", "-c", "echo hi"])
+
+    def test_appimage_update_targets_outer_file(self):
+        from launcher.core import updater
+
+        tmp = Path(tempfile.mkdtemp()) / "CustomLauncher-x86_64.AppImage"
+        tmp.write_bytes(b"x")
+        with unittest.mock.patch.dict(os.environ, {"APPIMAGE": str(tmp)}), \
+                unittest.mock.patch.object(sys, "frozen", True, create=True):
+            self.assertEqual(updater.asset_name(), updater.APPIMAGE_ASSET)
+            self.assertEqual(updater.self_binary(), tmp)
+            self.assertEqual(updater.install_mode(tmp.parent), "exe")
+        with unittest.mock.patch.dict(os.environ, {}, clear=False):
+            os.environ.pop("APPIMAGE", None)
+            with unittest.mock.patch.object(sys, "frozen", True, create=True):
+                expected = "exe" if os.name == "nt" else "manual"
+                self.assertEqual(updater.install_mode(tmp.parent), expected)
+                self.assertEqual(updater.asset_name(), updater.EXE_ASSET)
 
 
 if __name__ == "__main__":

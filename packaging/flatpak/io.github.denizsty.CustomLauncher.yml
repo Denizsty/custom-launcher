@@ -1,0 +1,47 @@
+# Flatpak tanımı. Yerelde derleme:
+#   flatpak-builder --user --install --force-clean build-flatpak packaging/flatpak/io.github.denizsty.CustomLauncher.yml
+# Flathub'a göndermeden önce packaging/README.md'deki notları okuyun (host erişimi izni gerekçesi).
+app-id: io.github.denizsty.CustomLauncher
+runtime: org.kde.Platform
+runtime-version: "6.9"
+sdk: org.kde.Sdk
+base: io.qt.PySide.BaseApp
+base-version: "6.9"
+command: custom-launcher
+finish-args:
+  - --share=ipc
+  - --share=network            # güncelleme denetimi, ProtonDB, SteamGridDB, sağlık denetimleri
+  - --socket=wayland
+  - --socket=fallback-x11
+  - --device=all               # oyun kolu (/dev/input/js*)
+  - --filesystem=host          # dual-boot diskleri, oyun kütüphaneleri, kullanıcının programları
+  - --filesystem=xdg-run/discord-ipc-0   # Discord "Oynuyor" durumu (isteğe bağlı)
+  - --talk-name=org.freedesktop.Flatpak  # programları ana sistemde başlatmak için (flatpak-spawn --host)
+  - --talk-name=org.freedesktop.Notifications
+  - --talk-name=org.kde.StatusNotifierWatcher
+cleanup-commands:
+  - /app/cleanup-BaseApp.sh
+modules:
+  - name: python3-psutil
+    buildsystem: simple
+    build-commands:
+      - pip3 install --no-index --no-build-isolation --prefix=/app .
+    sources:
+      - type: archive
+        url: https://files.pythonhosted.org/packages/aa/c6/d1ddf4abb55e93cebc4f2ed8b5d6dbad109ecb8d63748dd2b20ab5e57ebe/psutil-7.2.2.tar.gz
+        sha256: 0746f5f8d406af344fd547f1c8daa5f5c33dbc293bb8d6a16d80b4bb88f59372
+  - name: custom-launcher
+    buildsystem: simple
+    build-commands:
+      - mkdir -p /app/share/custom-launcher
+      - cp -r src assets config scripts launcher.py /app/share/custom-launcher/
+      - rm -f /app/share/custom-launcher/config/apps.json /app/share/custom-launcher/config/settings.json
+      - printf '#!/bin/sh\nexec python3 /app/share/custom-launcher/launcher.py "$@"\n' > custom-launcher.sh
+      - install -Dm755 custom-launcher.sh /app/bin/custom-launcher
+      - install -Dm644 packaging/linux/io.github.denizsty.CustomLauncher.desktop /app/share/applications/io.github.denizsty.CustomLauncher.desktop
+      - install -Dm644 assets/icons/app.svg /app/share/icons/hicolor/scalable/apps/io.github.denizsty.CustomLauncher.svg
+      - install -Dm644 packaging/linux/io.github.denizsty.CustomLauncher.metainfo.xml /app/share/metainfo/io.github.denizsty.CustomLauncher.metainfo.xml
+    sources:
+      - type: git
+        url: https://github.com/Denizsty/custom-launcher.git
+        tag: v1.8.0

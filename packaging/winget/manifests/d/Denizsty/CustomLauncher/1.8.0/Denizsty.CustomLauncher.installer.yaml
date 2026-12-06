@@ -1,0 +1,17 @@
+# yaml-language-server: $schema=https://aka.ms/winget-manifest.installer.1.9.0.schema.json
+PackageIdentifier: Denizsty.CustomLauncher
+PackageVersion: 1.8.0
+InstallerType: inno
+Scope: user
+InstallModes:
+  - interactive
+  - silent
+  - silentWithProgress
+UpgradeBehavior: install
+ReleaseDate: 2026-12-06
+Installers:
+  - Architecture: x64
+    InstallerUrl: https://github.com/Denizsty/custom-launcher/releases/download/v1.8.0/CustomLauncher-Setup.exe
+    InstallerSha256: 0000000000000000000000000000000000000000000000000000000000000000  # sürüm yayınlanınca doldurulacak
+ManifestType: installer
+ManifestVersion: 1.9.0

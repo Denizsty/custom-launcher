@@ -185,7 +185,7 @@ def restart_app(window: QWidget) -> bool:
         return False
     args = [a for a in sys.argv[1:] if not a.startswith("--lang")]
     if getattr(sys, "frozen", False):
-        QProcess.startDetached(sys.executable, args)
+        QProcess.startDetached(str(updater.self_binary()), args)
     else:
         QProcess.startDetached(sys.executable, [sys.argv[0], *args])
     QApplication.quit()
